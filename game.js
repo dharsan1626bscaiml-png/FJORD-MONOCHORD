@@ -84,7 +84,12 @@
     pulses: [],
     wake: [],
     monochord: {
-      bridgeRatio: 0.5, // 0.15 .. 0.85
+      bridgeRatio: 0.35, // 0.15 .. 0.85
+      targetRatio: 0.5,
+      targetLabel: "1:2",
+      targetName: "Octave",
+      isMatched: false,
+      matchTolerance: 0.015,
       isDragging: false,
       pluckLeft: 0,
       pluckRight: 0,
@@ -518,6 +523,48 @@
     m.phase += dt * 48;
     m.pluckLeft = Math.max(0, m.pluckLeft - dt * 1.15);
     m.pluckRight = Math.max(0, m.pluckRight - dt * 1.35);
+
+    // Exact string division check against required target ratio
+    const wasMatched = m.isMatched;
+    m.isMatched = Math.abs(m.bridgeRatio - m.targetRatio) <= m.matchTolerance;
+    if (m.isMatched && !wasMatched && currentScreen === "game") {
+      // Resonant celebratory pluck when locking onto the target ratio
+      pluckMonochord();
+    }
+    updateRatioHud();
+  }
+
+  function gcd(a, b) {
+    return b === 0 ? a : gcd(b, a % b);
+  }
+
+  function formatExactRatio(decimal) {
+    const denom = 100;
+    const num = Math.round(decimal * denom);
+    const divisor = gcd(num, denom);
+    const simplifiedN = num / divisor;
+    const simplifiedD = denom / divisor;
+    if (simplifiedD <= 12) return `${simplifiedN}:${simplifiedD}`;
+    return `${decimal.toFixed(3)}:1`;
+  }
+
+  const LEVEL_TARGETS = {
+    1: { ratio: 0.5, label: "1:2", name: "Octave" },
+    2: { ratio: 2 / 3, label: "2:3", name: "Fifth" },
+    3: { ratio: 0.75, label: "3:4", name: "Fourth" },
+    4: { ratio: 0.8, label: "4:5", name: "Major Third" },
+  };
+
+  function updateRatioHud() {
+    if (!hudCurrentRatio || !hudTargetRatio || !hudRatioPanel || !hudMatchStatus) {
+      return;
+    }
+    const m = state.monochord;
+    const currLabel = m.isMatched ? m.targetLabel : formatExactRatio(m.bridgeRatio);
+    hudCurrentRatio.textContent = `${currLabel} (${m.bridgeRatio.toFixed(3)})`;
+    hudTargetRatio.textContent = `${m.targetLabel} (${m.targetRatio.toFixed(3)})`;
+    hudRatioPanel.classList.toggle("is-matched", m.isMatched);
+    hudMatchStatus.textContent = m.isMatched ? "MATCHED" : "ADJUST";
   }
 
   function getMonochordIntervalLabel(ratio) {
@@ -671,15 +718,30 @@
       1.6
     );
 
+    // Target ratio marker on the string scale
+    const targetX = strX0 + strLen * m.targetRatio;
+    ctx.strokeStyle = m.isMatched ? "#94f7ff" : "rgba(92, 225, 255, 0.75)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(targetX, strY - 18);
+    ctx.lineTo(targetX, strY + 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     // Fixed end bridges
     ctx.fillStyle = "#e2f7ff";
     ctx.fillRect(strX0 - 4, strY - 12, 6, 24);
     ctx.fillRect(strX1 - 2, strY - 12, 6, 24);
 
-    // Movable triangular/diamond bridge
-    ctx.fillStyle = "#5ce1ff";
-    ctx.strokeStyle = "#f2fcff";
-    ctx.lineWidth = 1.4;
+    // Movable triangular/diamond bridge (glows brightly when ratio matches)
+    ctx.fillStyle = m.isMatched ? "#e8fcff" : "#5ce1ff";
+    ctx.strokeStyle = m.isMatched ? "#7ef2ff" : "#f2fcff";
+    ctx.lineWidth = m.isMatched ? 2.2 : 1.4;
+    if (m.isMatched) {
+      ctx.shadowColor = "#5ce1ff";
+      ctx.shadowBlur = 16;
+    }
     ctx.beginPath();
     ctx.moveTo(bridgeX, strY - 14);
     ctx.lineTo(bridgeX + 9, strY + 10);
@@ -687,6 +749,7 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     ctx.restore();
   }
@@ -1268,6 +1331,10 @@
   };
   const gameHud = document.getElementById("gameHud");
   const hudLevelName = document.getElementById("hudLevelName");
+  const hudRatioPanel = document.getElementById("hudRatioPanel");
+  const hudCurrentRatio = document.getElementById("hudCurrentRatio");
+  const hudTargetRatio = document.getElementById("hudTargetRatio");
+  const hudMatchStatus = document.getElementById("hudMatchStatus");
 
   let currentScreen = "menu";
 
@@ -1287,6 +1354,13 @@
   function startLevel(levelNumber, levelName) {
     const label = `${String(levelNumber).padStart(2, "0")} · ${levelName}`;
     hudLevelName.textContent = label;
+    const target = LEVEL_TARGETS[levelNumber] || LEVEL_TARGETS[1];
+    state.monochord.targetRatio = target.ratio;
+    state.monochord.targetLabel = target.label;
+    state.monochord.targetName = target.name;
+    state.monochord.bridgeRatio = target.ratio === 0.5 ? 0.3 : 0.45;
+    state.monochord.isMatched = false;
+    updateRatioHud();
     resetPlayerPosition();
     showScreen("game");
   }

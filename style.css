@@ -319,6 +319,59 @@ kbd {
   color: var(--white-ice);
 }
 
+.hud-ratio-panel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(6, 28, 52, 0.62);
+  border: 1px solid var(--border-ice);
+  backdrop-filter: blur(10px);
+  transition: border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
+}
+
+.hud-ratio-panel.is-matched {
+  border-color: #7ef2ff;
+  background: rgba(16, 86, 122, 0.72);
+  box-shadow: 0 0 22px rgba(92, 225, 255, 0.45);
+}
+
+.hud-ratio-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-ratio-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(142, 230, 255, 0.28);
+}
+
+.hud-mono {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.hud-status {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(12, 48, 82, 0.8);
+  color: rgba(190, 232, 252, 0.82);
+  border: 1px solid rgba(142, 230, 255, 0.24);
+  transition: background 220ms ease, color 220ms ease, border-color 220ms ease;
+}
+
+.hud-ratio-panel.is-matched .hud-status {
+  background: #84f2ff;
+  color: #031528;
+  border-color: #eefaff;
+}
+
 .btn-hud {
   padding: 8px 18px;
   font-size: 0.74rem;
