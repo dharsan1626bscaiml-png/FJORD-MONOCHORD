@@ -513,9 +513,12 @@
       currentScreen === "game" &&
       (state.keys.has("KeyF") ||
         (isMoving && (state.keys.has("ShiftLeft") || state.keys.has("ShiftRight"))));
-    const dashCostA = 18;
-    const dashCostB = 14;
-    const canDash = p.batteryA >= 12 && p.batteryB >= 12;
+    const isLvl2Plus = state.currentLevel >= 2;
+    const dashCostA = isLvl2Plus ? 28 : 18;
+    const dashCostB = isLvl2Plus ? 24 : 14;
+    const minDashEnergy = isLvl2Plus ? 24 : 12;
+    p.dashCooldownMax = isLvl2Plus ? 1.15 : 0.85;
+    const canDash = p.batteryA >= minDashEnergy && p.batteryB >= minDashEnergy;
 
     p.dashCooldown = Math.max(0, p.dashCooldown - dt);
     p.dashTimer = Math.max(0, p.dashTimer - dt);
@@ -832,9 +835,18 @@
     m.pluckLeft = Math.max(0, m.pluckLeft - dt * 1.15);
     m.pluckRight = Math.max(0, m.pluckRight - dt * 1.35);
 
-    // Gentle independent recharge for both batteries (faster when ratio matched)
-    const rechargeRateA = state.monochord.isMatched ? 10 : 5.5;
-    const rechargeRateB = state.monochord.isMatched ? 8.5 : 4.2;
+    // Gentle independent recharge for both batteries (slower in Level 2+ for tighter management)
+    const isLvl2PlusRecharge = state.currentLevel >= 2;
+    const rechargeRateA = state.monochord.isMatched
+      ? 10
+      : isLvl2PlusRecharge
+        ? 3.8
+        : 5.5;
+    const rechargeRateB = state.monochord.isMatched
+      ? 8.5
+      : isLvl2PlusRecharge
+        ? 3.0
+        : 4.2;
     if (state.player.dashTimer <= 0) {
       state.player.batteryA = Math.min(100, state.player.batteryA + rechargeRateA * dt);
       state.player.batteryB = Math.min(100, state.player.batteryB + rechargeRateB * dt);
@@ -1046,10 +1058,13 @@
     hudBatteryTextB.textContent = `${pctB}%`;
 
     if (hudBatteryWarn) {
-      const showWarn = pctA < 25 || pctB < 25 || state.player.dashWarnTimer > 0;
+      const lowThreshold = state.currentLevel >= 2 ? 35 : 25;
+      const minDash = state.currentLevel >= 2 ? 24 : 12;
+      const showWarn =
+        pctA < lowThreshold || pctB < lowThreshold || state.player.dashWarnTimer > 0;
       hudBatteryWarn.hidden = !showWarn;
       hudBatteryWarn.textContent =
-        state.player.dashWarnTimer > 0 || pctA < 8 || pctB < 8
+        state.player.dashWarnTimer > 0 || pctA < minDash || pctB < minDash
           ? "NO DASH ENERGY"
           : "LOW ENERGY";
     }
@@ -1715,6 +1730,16 @@
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+    }
+
+    // Low energy warning pulse ring around vehicle
+    if (p.batteryA < 35 || p.batteryB < 35) {
+      const pulse = 0.35 + 0.35 * Math.sin(state.time * 10);
+      ctx.strokeStyle = `rgba(255, 209, 102, ${pulse.toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 6, 42, 18, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Cooldown ring indicator around the vehicle when recharging dash
