@@ -119,6 +119,59 @@
   };
 
   // ---------------------------------------------------------------------------
+  // Web Audio Synth (Monochord Chimes & Feedback)
+  // ---------------------------------------------------------------------------
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playRatioSound(isCorrect, ratio) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const baseFreq = 220 / Math.max(0.2, ratio);
+
+    if (isCorrect) {
+      // Harmonic dual-oscillator chime for correct ratio
+      [1, 1.5].forEach((mult, idx) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = idx === 0 ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(baseFreq * mult, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(idx === 0 ? 0.16 : 0.06, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.9);
+      });
+    } else {
+      // Soft muted thud for off-target pluck
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(Math.max(110, baseFreq * 0.6), now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.2);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
   function randomRange(min, max) {
@@ -1078,6 +1131,8 @@
     if (state.player.batteryB >= 4) {
       state.player.batteryB = Math.max(0, state.player.batteryB - 4);
     }
+    const isNearTarget = Math.abs(m.bridgeRatio - m.targetRatio) <= m.matchTolerance;
+    playRatioSound(m.isMatched || isNearTarget, m.bridgeRatio);
     m.pluckLeft = 1.0;
     m.pluckRight = 0.72;
     if (m.isMatched) m.hasPluckedMatched = true;
@@ -1244,13 +1299,22 @@
     ctx.fillRect(strX0 - 4, strY - 12, 6, 24);
     ctx.fillRect(strX1 - 2, strY - 12, 6, 24);
 
-    // Movable triangular/diamond bridge (glows brightly when ratio matches)
+    // Movable triangular/diamond bridge (glows brightly with cyan halo when ratio matches)
+    if (m.isMatched) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(126, 242, 255, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bridgeX, strY, 18 + Math.sin(state.time * 8) * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.fillStyle = m.isMatched ? "#e8fcff" : "#5ce1ff";
     ctx.strokeStyle = m.isMatched ? "#7ef2ff" : "#f2fcff";
-    ctx.lineWidth = m.isMatched ? 2.2 : 1.4;
+    ctx.lineWidth = m.isMatched ? 2.4 : 1.4;
     if (m.isMatched) {
       ctx.shadowColor = "#5ce1ff";
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 24;
     }
     ctx.beginPath();
     ctx.moveTo(bridgeX, strY - 14);
