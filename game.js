@@ -69,6 +69,7 @@
     glaciers: [],
     icePlatforms: [],
     icebergs: [],
+    calvingBergs: [],
     sparks: [],
     screenShake: 0,
     channelEdges: { left: [], right: [] },
@@ -387,6 +388,42 @@
     });
   }
 
+  function buildCalvingBergs() {
+    const waterY = state.height * CONFIG.waterLevelRatio;
+    const waterH = state.height - waterY;
+    // Two predictable alternating lanes that periodically calve and block the channel
+    state.calvingBergs = [
+      {
+        y: waterY + waterH * 0.34,
+        side: "left",
+        period: 10,
+        offset: 0,
+        warnDur: 2.0,
+        activeDur: 3.4,
+        width: 96,
+        height: 44,
+        x: 0,
+        state: "idle",
+        warnAlpha: 0,
+        active: false,
+      },
+      {
+        y: waterY + waterH * 0.56,
+        side: "right",
+        period: 10,
+        offset: 5.0,
+        warnDur: 2.0,
+        activeDur: 3.4,
+        width: 112,
+        height: 50,
+        x: 0,
+        state: "idle",
+        warnAlpha: 0,
+        active: false,
+      },
+    ];
+  }
+
   function resize() {
     state.width = window.innerWidth;
     state.height = window.innerHeight;
@@ -404,6 +441,7 @@
     buildChannelBanks();
     buildIcePlatforms();
     buildIcebergs();
+    buildCalvingBergs();
     resetPlayerPosition();
   }
 
@@ -636,6 +674,60 @@
       sp.vy += 180 * dt;
       sp.alpha -= 2.0 * dt;
       if (sp.alpha <= 0) state.sparks.splice(i, 1);
+    }
+
+    // Update predictable calving iceberg cycles & collisions
+    for (const cb of state.calvingBergs) {
+      const bounds = getChannelBoundsAtY(cb.y);
+      const startX = cb.side === "left" ? bounds.leftX - cb.width * 0.7 : bounds.rightX + cb.width * 0.7;
+      const targetX = cb.side === "left" ? bounds.leftX + cb.width * 0.52 : bounds.rightX - cb.width * 0.52;
+      const cycleTime = (state.time + cb.offset) % cb.period;
+
+      if (cycleTime < cb.warnDur) {
+        cb.state = "warning";
+        cb.warnAlpha = 0.5 + 0.5 * Math.sin(state.time * 12);
+        cb.active = false;
+        cb.x = startX;
+      } else if (cycleTime < cb.warnDur + cb.activeDur) {
+        cb.state = "blocking";
+        const pTime = (cycleTime - cb.warnDur) / cb.activeDur;
+        // Smooth ease-out slide in, brief hold, ease-in slide back
+        let ease = 0;
+        if (pTime < 0.25) ease = Math.sin((pTime / 0.25) * (Math.PI / 2));
+        else if (pTime < 0.75) ease = 1;
+        else ease = Math.cos(((pTime - 0.75) / 0.25) * (Math.PI / 2));
+        cb.x = lerp(startX, targetX, ease);
+        cb.warnAlpha = 0;
+        cb.active = true;
+      } else {
+        cb.state = "idle";
+        cb.warnAlpha = 0;
+        cb.active = false;
+        cb.x = startX;
+      }
+
+      if (cb.active) {
+        const hw = cb.width * 0.48;
+        const hh = 18;
+        const nearestX = Math.max(cb.x - hw, Math.min(p.x, cb.x + hw));
+        const nearestY = Math.max(cb.y - hh, Math.min(p.y, cb.y + hh));
+        const dx = p.x - nearestX;
+        const dy = p.y - nearestY;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < p.radius * p.radius && distSq > 0.0001) {
+          const dist = Math.sqrt(distSq);
+          const nx = dx / dist;
+          const ny = dy / dist;
+          p.x = nearestX + nx * p.radius;
+          p.y = nearestY + ny * p.radius;
+          p.vx = nx * 260;
+          p.vy = ny * 260;
+          p.hitFlash = 1.0;
+          state.screenShake = 0.32;
+          p.batteryA = Math.max(0, p.batteryA - 10);
+          p.batteryB = Math.max(0, p.batteryB - 10);
+        }
+      }
     }
 
     // Emit wake ripples while moving
@@ -1579,6 +1671,68 @@
     }
   }
 
+  function drawCalvingBergs() {
+    for (const cb of state.calvingBergs) {
+      const bounds = getChannelBoundsAtY(cb.y);
+
+      if (cb.state === "warning") {
+        const laneX = cb.side === "left" ? bounds.leftX : bounds.rightX - cb.width;
+        ctx.save();
+        // Pulsing warning zone across the path about to be blocked
+        ctx.fillStyle = `rgba(255, 209, 102, ${(0.12 + cb.warnAlpha * 0.14).toFixed(3)})`;
+        ctx.fillRect(laneX, cb.y - 18, cb.width, 36);
+        ctx.strokeStyle = `rgba(255, 209, 102, ${(0.5 + cb.warnAlpha * 0.5).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(laneX, cb.y - 18, cb.width, 36);
+        ctx.setLineDash([]);
+
+        // Warning label
+        ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = `rgba(255, 224, 130, ${(0.7 + cb.warnAlpha * 0.3).toFixed(3)})`;
+        ctx.textAlign = "center";
+        ctx.fillText("⚠ CALVING", laneX + cb.width * 0.5, cb.y + 4);
+        ctx.restore();
+      }
+
+      if (cb.active) {
+        const hw = cb.width * 0.5;
+        const x = cb.x;
+        const y = cb.y;
+        const h = cb.height;
+
+        // Heavy glacier slab blocking the channel
+        const grad = ctx.createLinearGradient(x - hw, y - h, x + hw, y + 18);
+        grad.addColorStop(0, "#f0fbff");
+        grad.addColorStop(0.4, "#6ad2f0");
+        grad.addColorStop(1, "#0f4b75");
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(x - hw, y + 14);
+        ctx.lineTo(x - hw * 0.82, y - h * 0.72);
+        ctx.lineTo(x - hw * 0.25, y - h);
+        ctx.lineTo(x + hw * 0.32, y - h * 0.82);
+        ctx.lineTo(x + hw * 0.88, y - h * 0.55);
+        ctx.lineTo(x + hw, y + 14);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#b8f0ff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Waterline splash foam
+        ctx.strokeStyle = "rgba(220, 248, 255, 0.72)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - hw - 4, y + 15);
+        ctx.lineTo(x + hw + 4, y + 15);
+        ctx.stroke();
+      }
+    }
+  }
+
   function render() {
     ctx.save();
     if (state.screenShake > 0) {
@@ -1599,6 +1753,7 @@
     drawChannelBanks();
     drawIcePlatforms();
     drawIcebergs();
+    drawCalvingBergs();
     drawPlayerVehicle();
     drawSnow();
     ctx.restore();
