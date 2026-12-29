@@ -54,16 +54,44 @@
       </div>
     </section>
 
-    <!-- Instructions Screen -->
-    <section id="instructionsScreen" class="overlay-screen" aria-label="Instructions" aria-hidden="true">
-      <div class="glass-card">
-        <h2 class="panel-title">INSTRUCTIONS</h2>
-        <ul class="instructions-list">
-          <li><strong>Navigate the Fjord:</strong> Guide your resonance through narrow icy water channels and floating ice platforms.</li>
-          <li><strong>Pluck the Monochord:</strong> Use sound pulses to calm the drift and align glacial floes across the gap.</li>
-          <li><strong>Watch the Current:</strong> Ice platforms gently bob and shift between the snowy banks.</li>
-          <li><strong>Controls:</strong> Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to move, <kbd>Space</kbd> to pulse, and <kbd>Esc</kbd> to return to menu.</li>
-        </ul>
+    <!-- Instructions / How to Play Screen -->
+    <section id="instructionsScreen" class="overlay-screen" aria-label="How to Play" aria-hidden="true">
+      <div class="glass-card howto-card">
+        <p class="menu-eyebrow">FIELD GUIDE</p>
+        <h2 class="panel-title">HOW TO PLAY</h2>
+
+        <div class="howto-grid">
+          <div class="howto-section">
+            <h3 class="howto-heading">CONTROLS</h3>
+            <ul class="instructions-list compact">
+              <li><kbd>WASD</kbd> / <kbd>←↑↓→</kbd> — Steer the glacier-floe vehicle</li>
+              <li><kbd>Shift</kbd> + Move or <kbd>F</kbd> — High-speed dash burst</li>
+              <li><strong>Drag / Scroll</strong> or <kbd>Q</kbd> <kbd>E</kbd> — Move bridge (<kbd>Shift</kbd> fine, <kbd>Z</kbd>/<kbd>C</kbd> step)</li>
+              <li><kbd>Space</kbd> — Pluck string · <kbd>P</kbd> Pause · <kbd>Esc</kbd> Menu</li>
+            </ul>
+          </div>
+
+          <div class="howto-section">
+            <h3 class="howto-heading">STRING RATIO EXAMPLES</h3>
+            <div class="ratio-examples">
+              <div class="ratio-chip"><span>1:2</span><small>0.500 · Octave</small></div>
+              <div class="ratio-chip"><span>2:3</span><small>0.667 · Fifth</small></div>
+              <div class="ratio-chip"><span>3:4</span><small>0.750 · Fourth</small></div>
+              <div class="ratio-chip"><span>4:5</span><small>0.800 · Major Third</small></div>
+            </div>
+          </div>
+
+          <div class="howto-section">
+            <h3 class="howto-heading">DUAL-BATTERY MANAGEMENT</h3>
+            <p class="howto-copy">Batteries <strong>A</strong> &amp; <strong>B</strong> power your high-speed dash and absorb iceberg impacts. Both recharge slowly over time (and faster when a target ratio is aligned). Watch for <strong>LOW ENERGY</strong> alerts — dashing is locked if either drops too low, and draining both ends the run.</p>
+          </div>
+
+          <div class="howto-section">
+            <h3 class="howto-heading">HAZARDS &amp; LEVELS</h3>
+            <p class="howto-copy">Level 01 is a calm tutorial room requiring three ratios. Level 02 introduces split-lane icebergs, pulsing <strong>⚠ CALVING</strong> slab warnings, and two independent targets solved in either order.</p>
+          </div>
+        </div>
+
         <button class="btn btn-secondary btn-back" type="button" data-back="menu">BACK TO MENU</button>
       </div>
     </section>
