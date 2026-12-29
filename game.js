@@ -825,24 +825,16 @@
     }
     updateBatteryHud();
 
-    // Exact string division check against required target ratio
+    // Exact string division check against independent target ratios
     const wasMatched = m.isMatched;
-    m.isMatched = Math.abs(m.bridgeRatio - m.targetRatio) <= m.matchTolerance;
-    if (m.isMatched) {
-      m.struggleTimer = 0;
-      if (!wasMatched && currentScreen === "game" && !state.levelComplete) {
-        pluckMonochord();
-        // Advance through multi-ratio sequence for Level 1 (or complete single target)
-        if (m.sequenceIndex < m.targetSequence.length - 1) {
-          m.sequenceIndex += 1;
-          const next = m.targetSequence[m.sequenceIndex];
-          m.targetRatio = next.ratio;
-          m.targetLabel = next.label;
-          m.targetName = next.name;
-          m.isMatched = false;
-          m.struggleTimer = 0;
-          // Emit celebration sparks
-          for (let s = 0; s < 14; s++) {
+    if (state.currentLevel === 2) {
+      let matchedAny = false;
+      for (const tItem of m.targetSequence) {
+        if (!tItem.solved && Math.abs(m.bridgeRatio - tItem.ratio) <= m.matchTolerance) {
+          tItem.solved = true;
+          matchedAny = true;
+          pluckMonochord();
+          for (let s = 0; s < 16; s++) {
             const ang = Math.random() * Math.PI * 2;
             const spd = randomRange(70, 210);
             state.sparks.push({
@@ -854,12 +846,53 @@
               alpha: 1,
             });
           }
-        } else {
-          triggerLevelComplete();
         }
       }
-    } else if (currentScreen === "game") {
-      m.struggleTimer += dt;
+      const nextUnsolved = m.targetSequence.find((t) => !t.solved);
+      if (nextUnsolved) {
+        m.targetRatio = nextUnsolved.ratio;
+        m.targetLabel = nextUnsolved.label;
+        m.targetName = nextUnsolved.name;
+      }
+      m.isMatched = !nextUnsolved;
+      if (matchedAny && !nextUnsolved && currentScreen === "game" && !state.levelComplete) {
+        triggerLevelComplete();
+      }
+      if (m.isMatched) m.struggleTimer = 0;
+      else if (currentScreen === "game") m.struggleTimer += dt;
+    } else {
+      m.isMatched = Math.abs(m.bridgeRatio - m.targetRatio) <= m.matchTolerance;
+      if (m.isMatched) {
+        m.struggleTimer = 0;
+        if (!wasMatched && currentScreen === "game" && !state.levelComplete) {
+          pluckMonochord();
+          if (m.sequenceIndex < m.targetSequence.length - 1) {
+            m.sequenceIndex += 1;
+            const next = m.targetSequence[m.sequenceIndex];
+            m.targetRatio = next.ratio;
+            m.targetLabel = next.label;
+            m.targetName = next.name;
+            m.isMatched = false;
+            m.struggleTimer = 0;
+            for (let s = 0; s < 14; s++) {
+              const ang = Math.random() * Math.PI * 2;
+              const spd = randomRange(70, 210);
+              state.sparks.push({
+                x: state.player.x,
+                y: state.player.y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 40,
+                size: randomRange(2.2, 4.8),
+                alpha: 1,
+              });
+            }
+          } else {
+            triggerLevelComplete();
+          }
+        }
+      } else if (currentScreen === "game") {
+        m.struggleTimer += dt;
+      }
     }
 
     if (state.victoryBurstTimer > 0) {
@@ -899,16 +932,16 @@
 
   const LEVEL_TARGETS = {
     1: [
-      { ratio: 0.5, label: "1:2", name: "Octave" },
-      { ratio: 2 / 3, label: "2:3", name: "Fifth" },
-      { ratio: 0.75, label: "3:4", name: "Fourth" },
+      { ratio: 0.5, label: "1:2", name: "Octave", solved: false },
+      { ratio: 2 / 3, label: "2:3", name: "Fifth", solved: false },
+      { ratio: 0.75, label: "3:4", name: "Fourth", solved: false },
     ],
     2: [
-      { ratio: 2 / 3, label: "2:3", name: "Fifth" },
-      { ratio: 0.75, label: "3:4", name: "Fourth" },
+      { ratio: 2 / 3, label: "2:3", name: "Fifth", solved: false },
+      { ratio: 0.75, label: "3:4", name: "Fourth", solved: false },
     ],
-    3: [{ ratio: 0.75, label: "3:4", name: "Fourth" }],
-    4: [{ ratio: 0.8, label: "4:5", name: "Major Third" }],
+    3: [{ ratio: 0.75, label: "3:4", name: "Fourth", solved: false }],
+    4: [{ ratio: 0.8, label: "4:5", name: "Major Third", solved: false }],
   };
 
   function triggerLevelComplete() {
@@ -1151,14 +1184,12 @@
 
     // Target ratio marker(s) on the string scale
     if (state.currentLevel === 2) {
-      // Show both simultaneous target markers for Level 2
-      for (let i = 0; i < m.targetSequence.length; i++) {
-        const tItem = m.targetSequence[i];
+      // Show both independent target markers for Level 2
+      for (const tItem of m.targetSequence) {
         const tx = strX0 + strLen * tItem.ratio;
-        const solved = i < m.sequenceIndex;
-        ctx.strokeStyle = solved ? "#84f2ff" : "rgba(255, 209, 102, 0.85)";
-        ctx.lineWidth = solved ? 2.4 : 2;
-        ctx.setLineDash(solved ? [] : [4, 3]);
+        ctx.strokeStyle = tItem.solved ? "#84f2ff" : "rgba(255, 209, 102, 0.85)";
+        ctx.lineWidth = tItem.solved ? 2.4 : 2;
+        ctx.setLineDash(tItem.solved ? [] : [4, 3]);
         ctx.beginPath();
         ctx.moveTo(tx, strY - 18);
         ctx.lineTo(tx, strY + 14);
@@ -1978,6 +2009,13 @@
           text = `✓ TUTORIAL COMPLETE · Exact ratio ${m.targetLabel} mastered! Try Level 2 in MENU`;
           isHighlight = true;
         }
+      } else if (state.currentLevel === 2) {
+        const statusParts = m.targetSequence.map(
+          (t, i) => `T${i + 1} ${t.label} ${t.solved ? "✓" : "○"}`
+        );
+        const solvedCount = m.targetSequence.filter((t) => t.solved).length;
+        text = `LEVEL 2 TARGETS (${solvedCount}/${m.targetSequence.length})  ·  ${statusParts.join("   |   ")}`;
+        isHighlight = solvedCount === m.targetSequence.length;
       } else if (!m.isMatched && m.struggleTimer > 6) {
         const diff = m.targetRatio - m.bridgeRatio;
         const dir = diff > 0 ? "RIGHT (E) →" : "← LEFT (Q)";
@@ -2076,7 +2114,8 @@
     state.victoryBurstTimer = 0;
     const label = `${String(levelNumber).padStart(2, "0")} · ${levelName}`;
     hudLevelName.textContent = label;
-    const seq = LEVEL_TARGETS[levelNumber] || LEVEL_TARGETS[1];
+    const rawSeq = LEVEL_TARGETS[levelNumber] || LEVEL_TARGETS[1];
+    const seq = rawSeq.map((item) => ({ ...item, solved: false }));
     state.monochord.targetSequence = seq;
     state.monochord.sequenceIndex = 0;
     const target = seq[0];
