@@ -100,6 +100,7 @@
     wake: [],
     monochord: {
       bridgeRatio: 0.35, // 0.15 .. 0.85
+      displayBridgeRatio: 0.35,
       targetRatio: 0.5,
       targetLabel: "1:2",
       targetName: "Octave",
@@ -884,6 +885,7 @@
       }
     }
     m.bridgeRatio = clampBridgeRatio(m.bridgeRatio);
+    m.displayBridgeRatio += (m.bridgeRatio - m.displayBridgeRatio) * Math.min(1, dt * 18);
     m.phase += dt * 48;
     m.pluckLeft = Math.max(0, m.pluckLeft - dt * 1.15);
     m.pluckRight = Math.max(0, m.pluckRight - dt * 1.35);
@@ -1164,7 +1166,7 @@
     const strX1 = x + w - padX;
     const strLen = strX1 - strX0;
     const strY = y + h * 0.52;
-    const bridgeX = strX0 + strLen * m.bridgeRatio;
+    const bridgeX = strX0 + strLen * m.displayBridgeRatio;
 
     ctx.save();
 
