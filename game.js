@@ -2241,7 +2241,9 @@
   function startLevel(levelNumber, levelName) {
     state.currentLevel = levelNumber;
     state.levelComplete = false;
+    state.levelFailed = false;
     state.victoryBurstTimer = 0;
+    state.keys.clear();
     const label = `${String(levelNumber).padStart(2, "0")} · ${levelName}`;
     hudLevelName.textContent = label;
     const rawSeq = LEVEL_TARGETS[levelNumber] || LEVEL_TARGETS[1];
@@ -2253,6 +2255,7 @@
     state.monochord.targetLabel = target.label;
     state.monochord.targetName = target.name;
     state.monochord.bridgeRatio = target.ratio === 0.5 ? 0.3 : 0.45;
+    state.monochord.displayBridgeRatio = state.monochord.bridgeRatio;
     state.monochord.isMatched = false;
     state.monochord.struggleTimer = 0;
     state.monochord.hasMoved = false;
