@@ -68,6 +68,9 @@
     mountainLayers: [],
     glaciers: [],
     icePlatforms: [],
+    icebergs: [],
+    sparks: [],
+    screenShake: 0,
     channelEdges: { left: [], right: [] },
     keys: new Set(),
     player: {
@@ -356,6 +359,34 @@
     });
   }
 
+  function buildIcebergs() {
+    const waterY = state.height * CONFIG.waterLevelRatio;
+    const waterH = state.height - waterY;
+    const count = 4;
+
+    state.icebergs = Array.from({ length: count }, (_, i) => {
+      const depth = (i + 0.45) / (count + 0.4);
+      const y = waterY + 26 + depth * (waterH - 130);
+      const bounds = getChannelBoundsAtY(y);
+      const channelW = Math.max(60, bounds.rightX - bounds.leftX);
+      const radius = lerp(14, 28, depth);
+      const x = bounds.leftX + channelW * (i % 2 === 0 ? 0.28 : 0.72);
+
+      return {
+        x,
+        baseY: y,
+        radius,
+        height: radius * 1.45,
+        depth,
+        bobPhase: Math.random() * Math.PI * 2,
+        bobSpeed: randomRange(1.2, 2.0),
+        driftDir: i % 2 === 0 ? 1 : -1,
+        driftSpeed: lerp(6, 16, depth),
+        hitFlash: 0,
+      };
+    });
+  }
+
   function resize() {
     state.width = window.innerWidth;
     state.height = window.innerHeight;
@@ -372,6 +403,7 @@
     buildGlaciers();
     buildChannelBanks();
     buildIcePlatforms();
+    buildIcebergs();
     resetPlayerPosition();
   }
 
@@ -540,6 +572,70 @@
         // Nudge the drifting floe gently
         floe.driftDir = dx > 0 ? -1 : 1;
       }
+    }
+
+    // Collision with dangerous jagged icebergs
+    for (const berg of state.icebergs) {
+      berg.hitFlash = Math.max(0, berg.hitFlash - dt * 3.5);
+      const bounds = getChannelBoundsAtY(berg.baseY);
+      const minX = bounds.leftX + berg.radius + 10;
+      const maxX = bounds.rightX - berg.radius - 10;
+      berg.x += berg.driftDir * berg.driftSpeed * dt;
+      if (minX < maxX) {
+        if (berg.x <= minX) {
+          berg.x = minX;
+          berg.driftDir = 1;
+        } else if (berg.x >= maxX) {
+          berg.x = maxX;
+          berg.driftDir = -1;
+        }
+      }
+
+      const dx = p.x - berg.x;
+      const dy = p.y - berg.baseY;
+      const minDist = p.radius + berg.radius * 0.9;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < minDist * minDist && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p.x = berg.x + nx * minDist;
+        p.y = berg.baseY + ny * minDist;
+        p.vx = nx * 240;
+        p.vy = ny * 240;
+        p.hitFlash = 1.0;
+        berg.hitFlash = 1.0;
+        state.screenShake = 0.28;
+        p.batteryA = Math.max(0, p.batteryA - 8);
+        p.batteryB = Math.max(0, p.batteryB - 8);
+
+        // Emit icy shatter particles at impact point
+        const impactX = berg.x + nx * berg.radius;
+        const impactY = berg.baseY + ny * berg.radius;
+        for (let s = 0; s < 10; s++) {
+          const angle = Math.random() * Math.PI * 2;
+          const spd = randomRange(60, 190);
+          state.sparks.push({
+            x: impactX,
+            y: impactY,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd - 30,
+            size: randomRange(2, 4.5),
+            alpha: 1,
+          });
+        }
+      }
+    }
+
+    // Update impact sparks & screen shake decay
+    state.screenShake = Math.max(0, state.screenShake - dt);
+    for (let i = state.sparks.length - 1; i >= 0; i--) {
+      const sp = state.sparks[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 180 * dt;
+      sp.alpha -= 2.0 * dt;
+      if (sp.alpha <= 0) state.sparks.splice(i, 1);
     }
 
     // Emit wake ripples while moving
@@ -1429,7 +1525,69 @@
     ctx.restore();
   }
 
+  function drawIcebergs() {
+    for (const b of state.icebergs) {
+      const bob = Math.sin(state.time * b.bobSpeed + b.bobPhase) * (1.8 + b.depth * 2);
+      const x = b.x;
+      const y = b.baseY + bob;
+      const r = b.radius;
+      const h = b.height;
+
+      // Danger waterline ring
+      ctx.strokeStyle =
+        b.hitFlash > 0.1
+          ? `rgba(255, 255, 255, ${(0.5 + b.hitFlash * 0.5).toFixed(3)})`
+          : "rgba(100, 224, 255, 0.36)";
+      ctx.lineWidth = b.hitFlash > 0.1 ? 2.6 : 1.3;
+      ctx.beginPath();
+      ctx.ellipse(x, y + r * 0.25, r * 1.25, r * 0.48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Jagged iceberg body
+      const grad = ctx.createLinearGradient(x - r, y - h, x + r, y + r * 0.3);
+      if (b.hitFlash > 0.1) {
+        grad.addColorStop(0, "#ffffff");
+        grad.addColorStop(1, "#a6f0ff");
+      } else {
+        grad.addColorStop(0, "#eefaff");
+        grad.addColorStop(0.42, "#7ad8f5");
+        grad.addColorStop(1, "#124c75");
+      }
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(x - r * 1.05, y + r * 0.22);
+      ctx.lineTo(x - r * 0.55, y - h * 0.68);
+      ctx.lineTo(x - r * 0.1, y - h);
+      ctx.lineTo(x + r * 0.38, y - h * 0.55);
+      ctx.lineTo(x + r * 0.68, y - h * 0.8);
+      ctx.lineTo(x + r * 1.05, y + r * 0.22);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = b.hitFlash > 0.1 ? "#ffffff" : "rgba(198, 244, 255, 0.85)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // Impact shatter particles
+    for (const sp of state.sparks) {
+      ctx.fillStyle = `rgba(220, 248, 255, ${sp.alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   function render() {
+    ctx.save();
+    if (state.screenShake > 0) {
+      const mag = state.screenShake * 18;
+      ctx.translate(
+        (Math.random() - 0.5) * mag,
+        (Math.random() - 0.5) * mag
+      );
+    }
     drawSky();
     drawStars();
     drawAurora();
@@ -1440,8 +1598,10 @@
     drawWaterAndChannel();
     drawChannelBanks();
     drawIcePlatforms();
+    drawIcebergs();
     drawPlayerVehicle();
     drawSnow();
+    ctx.restore();
     drawMonochordPanel();
   }
 
