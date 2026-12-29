@@ -2,14 +2,51 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
-  // Configuration
+  // Theme & Configuration (Blue, Cyan, White)
   // ---------------------------------------------------------------------------
+  const THEME = {
+    skyTop: "#031024",
+    skyMid: "#06203d",
+    skyLow: "#0b385e",
+    skyHorizon: "#165c87",
+    star: "#e6f7ff",
+    moonCore: "#f5fcff",
+    moonMid: "#cceeff",
+    moonEdge: "#7ed3f7",
+    auroraCyan: "rgba(72, 232, 255, ",
+    auroraBlue: "rgba(64, 156, 255, ",
+    mountainFarTop: "#1f4e79",
+    mountainFarBot: "#0e2a47",
+    mountainMidTop: "#184168",
+    mountainMidBot: "#0a2038",
+    mountainNearTop: "#113354",
+    mountainNearBot: "#061527",
+    snowCap: "#eaf7ff",
+    snowShade: "#a9d9f5",
+    glacierTop: "#dff6ff",
+    glacierFace: "#6ad3f0",
+    glacierDeep: "#1d6f9e",
+    glacierCrevasse: "#0f3d61",
+    waterTop: "#0e4d73",
+    waterMid: "#08304d",
+    waterDeep: "#031426",
+    channelGlow: "rgba(104, 226, 255, ",
+    bankSnowTop: "#e6f6ff",
+    bankSnowSide: "#7ec4e8",
+    bankCliff: "#15476e",
+    iceTop: "#f0fbff",
+    iceRim: "#8ce4ff",
+    iceSide: "#369ec7",
+    iceDeep: "#125278",
+  };
+
   const CONFIG = {
-    waterLevelRatio: 0.74,
-    starCount: 110,
-    snowCount: 95,
-    mistCount: 6,
+    waterLevelRatio: 0.62,
+    starCount: 115,
+    snowCount: 110,
+    mistCount: 7,
     auroraBands: 3,
+    platformCount: 8,
     maxDeltaTime: 0.05,
   };
 
@@ -29,22 +66,32 @@
     snowflakes: [],
     mistBanks: [],
     mountainLayers: [],
+    glaciers: [],
+    icePlatforms: [],
+    channelEdges: { left: [], right: [] },
   };
 
   // ---------------------------------------------------------------------------
-  // Procedural Scene Generators
+  // Helpers
   // ---------------------------------------------------------------------------
   function randomRange(min, max) {
     return min + Math.random() * (max - min);
   }
 
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Procedural Scene Generators
+  // ---------------------------------------------------------------------------
   function buildStars() {
     state.stars = Array.from({ length: CONFIG.starCount }, () => ({
       x: Math.random() * state.width,
-      y: Math.random() * state.height * CONFIG.waterLevelRatio * 0.78,
+      y: Math.random() * state.height * CONFIG.waterLevelRatio * 0.82,
       radius: randomRange(0.6, 1.9),
-      baseAlpha: randomRange(0.25, 0.9),
-      twinkleSpeed: randomRange(0.8, 2.6),
+      baseAlpha: randomRange(0.28, 0.92),
+      twinkleSpeed: randomRange(0.8, 2.5),
       phase: Math.random() * Math.PI * 2,
     }));
   }
@@ -53,11 +100,11 @@
     state.snowflakes = Array.from({ length: CONFIG.snowCount }, () => ({
       x: Math.random() * state.width,
       y: Math.random() * state.height,
-      radius: randomRange(0.8, 2.4),
-      speedY: randomRange(18, 46),
-      speedX: randomRange(-12, 12),
+      radius: randomRange(0.9, 2.5),
+      speedY: randomRange(20, 50),
+      speedX: randomRange(-12, 10),
       driftPhase: Math.random() * Math.PI * 2,
-      alpha: randomRange(0.18, 0.65),
+      alpha: randomRange(0.22, 0.72),
     }));
   }
 
@@ -65,24 +112,25 @@
     const waterY = state.height * CONFIG.waterLevelRatio;
     state.mistBanks = Array.from({ length: CONFIG.mistCount }, (_, i) => ({
       x: Math.random() * state.width,
-      y: waterY - randomRange(10, state.height * 0.22),
+      y: waterY - randomRange(4, state.height * 0.18),
       radiusX: randomRange(state.width * 0.16, state.width * 0.34),
-      radiusY: randomRange(26, 64),
-      speed: randomRange(6, 16) * (i % 2 === 0 ? 1 : -1),
-      alpha: randomRange(0.05, 0.12),
+      radiusY: randomRange(20, 52),
+      speed: randomRange(5, 14) * (i % 2 === 0 ? 1 : -1),
+      alpha: randomRange(0.05, 0.11),
     }));
   }
 
-  function createFjordRidge(options) {
+  function createMountainLayer(options) {
     const {
       segments,
       baseY,
       maxHeight,
       centerGapWidth,
-      ridgeRoughness,
+      roughness,
       colorTop,
-      colorBottom,
-      snowRimAlpha,
+      colorBot,
+      snowAlpha,
+      snowLineRatio,
     } = options;
 
     const points = [];
@@ -91,63 +139,180 @@
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
       const x = t * state.width;
-      const distFromCenter = Math.abs(x - centerX) / (state.width * 0.5);
-
-      // Shape a V-like fjord valley opening in the center
-      const valleyFactor = Math.max(
-        0,
-        (distFromCenter - centerGapWidth) / (1 - centerGapWidth)
-      );
-      const slope = Math.pow(valleyFactor, 1.35);
+      const dist = Math.abs(x - centerX) / (state.width * 0.5);
+      const valley = Math.max(0, (dist - centerGapWidth) / (1 - centerGapWidth));
+      const slope = Math.pow(valley, 1.25);
       const jag =
-        Math.sin(i * 1.9 + ridgeRoughness * 10) * 0.16 +
-        Math.cos(i * 3.7 + ridgeRoughness * 5) * 0.1;
-
-      const y = baseY - Math.max(0, slope + jag * slope) * maxHeight;
-      points.push({ x, y });
+        Math.sin(i * 1.85 + roughness * 9) * 0.18 +
+        Math.cos(i * 3.4 + roughness * 4.5) * 0.11;
+      const height = Math.max(0, slope + jag * slope) * maxHeight;
+      points.push({ x, y: baseY - height, height });
     }
 
-    return { points, baseY, colorTop, colorBottom, snowRimAlpha };
+    return { points, baseY, colorTop, colorBot, snowAlpha, snowLineRatio };
   }
 
   function buildMountains() {
     const waterY = state.height * CONFIG.waterLevelRatio;
 
     state.mountainLayers = [
-      // Distant misty ridge
-      createFjordRidge({
-        segments: 28,
+      createMountainLayer({
+        segments: 26,
         baseY: waterY,
         maxHeight: state.height * 0.42,
         centerGapWidth: 0.04,
-        ridgeRoughness: 1.2,
-        colorTop: "#1a2f4a",
-        colorBottom: "#0e1d30",
-        snowRimAlpha: 0.16,
+        roughness: 1.1,
+        colorTop: THEME.mountainFarTop,
+        colorBot: THEME.mountainFarBot,
+        snowAlpha: 0.55,
+        snowLineRatio: 0.46,
       }),
-      // Mid-ground fjord walls
-      createFjordRidge({
-        segments: 24,
-        baseY: waterY + 6,
-        maxHeight: state.height * 0.56,
-        centerGapWidth: 0.16,
-        ridgeRoughness: 2.7,
-        colorTop: "#13263d",
-        colorBottom: "#0a1524",
-        snowRimAlpha: 0.24,
+      createMountainLayer({
+        segments: 22,
+        baseY: waterY + 4,
+        maxHeight: state.height * 0.54,
+        centerGapWidth: 0.15,
+        roughness: 2.6,
+        colorTop: THEME.mountainMidTop,
+        colorBot: THEME.mountainMidBot,
+        snowAlpha: 0.72,
+        snowLineRatio: 0.42,
       }),
-      // Foreground dark icy cliffs
-      createFjordRidge({
-        segments: 20,
-        baseY: waterY + 14,
-        maxHeight: state.height * 0.68,
-        centerGapWidth: 0.34,
-        ridgeRoughness: 4.1,
-        colorTop: "#0c1a2c",
-        colorBottom: "#050b14",
-        snowRimAlpha: 0.32,
+      createMountainLayer({
+        segments: 18,
+        baseY: waterY + 10,
+        maxHeight: state.height * 0.62,
+        centerGapWidth: 0.3,
+        roughness: 4.0,
+        colorTop: THEME.mountainNearTop,
+        colorBot: THEME.mountainNearBot,
+        snowAlpha: 0.85,
+        snowLineRatio: 0.38,
       }),
     ];
+  }
+
+  function buildGlaciers() {
+    const waterY = state.height * CONFIG.waterLevelRatio;
+    const w = state.width;
+
+    // Towering glacial faces flanking the narrow fjord entrance
+    state.glaciers = [
+      {
+        side: "left",
+        x0: -20,
+        x1: w * 0.31,
+        topY: waterY - state.height * 0.24,
+        baseY: waterY + 12,
+        facets: [0.0, 0.28, 0.54, 0.78, 1.0],
+        peaks: [0.95, 0.78, 1.05, 0.68, 0.32],
+      },
+      {
+        side: "right",
+        x0: w * 0.69,
+        x1: w + 20,
+        topY: waterY - state.height * 0.22,
+        baseY: waterY + 12,
+        facets: [0.0, 0.24, 0.5, 0.76, 1.0],
+        peaks: [0.3, 0.72, 1.08, 0.82, 0.96],
+      },
+      // Distant inner glacier tongue
+      {
+        side: "center-left",
+        x0: w * 0.29,
+        x1: w * 0.44,
+        topY: waterY - state.height * 0.11,
+        baseY: waterY + 3,
+        facets: [0.0, 0.35, 0.68, 1.0],
+        peaks: [0.85, 1.0, 0.68, 0.28],
+      },
+      {
+        side: "center-right",
+        x0: w * 0.56,
+        x1: w * 0.71,
+        topY: waterY - state.height * 0.1,
+        baseY: waterY + 3,
+        facets: [0.0, 0.32, 0.65, 1.0],
+        peaks: [0.25, 0.74, 0.98, 0.8],
+      },
+    ];
+  }
+
+  function buildChannelBanks() {
+    const waterY = state.height * CONFIG.waterLevelRatio;
+    const h = state.height;
+    const w = state.width;
+    const steps = 14;
+
+    const left = [];
+    const right = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const y = lerp(waterY, h + 10, t);
+
+      // Perspective widening from narrow distant channel to wider foreground fjord
+      const halfChannelWidth = lerp(w * 0.055, w * 0.33, Math.pow(t, 1.25));
+      const curve = Math.sin(t * Math.PI * 1.45) * (w * 0.045);
+      const centerX = w * 0.5 + curve;
+
+      left.push({
+        x: centerX - halfChannelWidth + Math.sin(i * 1.9) * (6 + t * 14),
+        y,
+      });
+      right.push({
+        x: centerX + halfChannelWidth + Math.cos(i * 1.7) * (6 + t * 14),
+        y,
+      });
+    }
+
+    state.channelEdges = { left, right };
+  }
+
+  function getChannelBoundsAtY(y) {
+    const { left, right } = state.channelEdges;
+    for (let i = 0; i < left.length - 1; i++) {
+      if (y >= left[i].y && y <= left[i + 1].y) {
+        const t = (y - left[i].y) / (left[i + 1].y - left[i].y || 1);
+        return {
+          leftX: lerp(left[i].x, left[i + 1].x, t),
+          rightX: lerp(right[i].x, right[i + 1].x, t),
+        };
+      }
+    }
+    return { leftX: state.width * 0.25, rightX: state.width * 0.75 };
+  }
+
+  function buildIcePlatforms() {
+    const waterY = state.height * CONFIG.waterLevelRatio;
+    const waterH = state.height - waterY;
+
+    state.icePlatforms = Array.from({ length: CONFIG.platformCount }, (_, i) => {
+      const depth = (i + 0.55) / CONFIG.platformCount; // 0 = far, 1 = near
+      const y = waterY + depth * (waterH - 36) + 14;
+      const bounds = getChannelBoundsAtY(y);
+      const channelW = Math.max(40, bounds.rightX - bounds.leftX);
+
+      const width = lerp(34, 150, depth) * randomRange(0.78, 1.18);
+      const thickness = lerp(6, 20, depth);
+      const topHeight = lerp(7, 22, depth);
+      const x =
+        bounds.leftX +
+        channelW * lerp(0.18, 0.82, (i * 0.618 + 0.2) % 1);
+
+      return {
+        x,
+        baseY: y,
+        width: Math.min(width, channelW * 0.58),
+        topHeight,
+        thickness,
+        depth,
+        bobPhase: Math.random() * Math.PI * 2,
+        bobSpeed: randomRange(1.0, 1.9),
+        driftDir: i % 2 === 0 ? 1 : -1,
+        driftSpeed: lerp(3, 12, depth),
+      };
+    });
   }
 
   function resize() {
@@ -163,6 +328,9 @@
     buildSnowflakes();
     buildMistBanks();
     buildMountains();
+    buildGlaciers();
+    buildChannelBanks();
+    buildIcePlatforms();
   }
 
   // ---------------------------------------------------------------------------
@@ -171,17 +339,34 @@
   function update(dt) {
     state.time += dt;
 
-    // Drift mist banks across the fjord
+    // Mist drift
     for (const bank of state.mistBanks) {
       bank.x += bank.speed * dt;
-      if (bank.x - bank.radiusX > state.width) {
-        bank.x = -bank.radiusX;
-      } else if (bank.x + bank.radiusX < 0) {
-        bank.x = state.width + bank.radiusX;
+      if (bank.x - bank.radiusX > state.width) bank.x = -bank.radiusX;
+      else if (bank.x + bank.radiusX < 0) bank.x = state.width + bank.radiusX;
+    }
+
+    // Floating ice platform gentle drift within channel bounds
+    for (const p of state.icePlatforms) {
+      const bounds = getChannelBoundsAtY(p.baseY);
+      const minX = bounds.leftX + p.width * 0.55;
+      const maxX = bounds.rightX - p.width * 0.55;
+
+      p.x += p.driftDir * p.driftSpeed * dt;
+      if (minX < maxX) {
+        if (p.x <= minX) {
+          p.x = minX;
+          p.driftDir = 1;
+        } else if (p.x >= maxX) {
+          p.x = maxX;
+          p.driftDir = -1;
+        }
+      } else {
+        p.x = (bounds.leftX + bounds.rightX) * 0.5;
       }
     }
 
-    // Gently fall snow
+    // Falling snow
     for (const flake of state.snowflakes) {
       flake.y += flake.speedY * dt;
       flake.x +=
@@ -202,13 +387,13 @@
   // ---------------------------------------------------------------------------
   function drawSky() {
     const waterY = state.height * CONFIG.waterLevelRatio;
-    const skyGradient = ctx.createLinearGradient(0, 0, 0, waterY);
-    skyGradient.addColorStop(0, "#030712");
-    skyGradient.addColorStop(0.45, "#071426");
-    skyGradient.addColorStop(0.82, "#0d253d");
-    skyGradient.addColorStop(1, "#163954");
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, waterY);
+    skyGrad.addColorStop(0, THEME.skyTop);
+    skyGrad.addColorStop(0.45, THEME.skyMid);
+    skyGrad.addColorStop(0.8, THEME.skyLow);
+    skyGrad.addColorStop(1, THEME.skyHorizon);
 
-    ctx.fillStyle = skyGradient;
+    ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, state.width, waterY + 2);
   }
 
@@ -217,121 +402,189 @@
       const twinkle =
         0.5 + 0.5 * Math.sin(state.time * star.twinkleSpeed + star.phase);
       const alpha = star.baseAlpha * (0.55 + 0.45 * twinkle);
-
-      ctx.fillStyle = `rgba(220, 240, 255, ${alpha.toFixed(3)})`;
+      ctx.fillStyle = `rgba(230, 247, 255, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  function drawMoon() {
-    const moonX = state.width * 0.5;
-    const moonY = state.height * 0.27;
-    const moonRadius = Math.max(20, Math.min(state.width, state.height) * 0.042);
-
-    // Outer icy halo
-    const halo = ctx.createRadialGradient(
-      moonX,
-      moonY,
-      moonRadius * 0.4,
-      moonX,
-      moonY,
-      moonRadius * 4.8
-    );
-    halo.addColorStop(0, "rgba(185, 226, 255, 0.34)");
-    halo.addColorStop(0.35, "rgba(110, 178, 222, 0.12)");
-    halo.addColorStop(1, "rgba(20, 60, 100, 0)");
-
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonRadius * 4.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Moon disc
-    const disc = ctx.createRadialGradient(
-      moonX - moonRadius * 0.25,
-      moonY - moonRadius * 0.25,
-      moonRadius * 0.1,
-      moonX,
-      moonY,
-      moonRadius
-    );
-    disc.addColorStop(0, "#f2f9ff");
-    disc.addColorStop(0.8, "#cde6f9");
-    disc.addColorStop(1, "#9ac6e4");
-
-    ctx.fillStyle = disc;
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, moonRadius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   function drawAurora() {
     ctx.save();
     for (let b = 0; b < CONFIG.auroraBands; b++) {
-      const baseHeight = state.height * (0.14 + b * 0.07);
-      const amplitude = 24 + b * 10;
-      const speed = 0.22 + b * 0.08;
+      const baseH = state.height * (0.11 + b * 0.068);
+      const amp = 22 + b * 9;
+      const speed = 0.24 + b * 0.07;
       const step = 32;
 
       ctx.beginPath();
       for (let x = -step; x <= state.width + step; x += step) {
         const wave =
-          Math.sin(x * 0.0045 + state.time * speed + b * 1.9) * amplitude +
-          Math.cos(x * 0.0022 - state.time * speed * 0.7) * (amplitude * 0.55);
-        const y = baseHeight + wave;
-        if (x === -step) {
-          ctx.moveTo(x, y);
-        } else {
-          ctx.lineTo(x, y);
-        }
+          Math.sin(x * 0.0048 + state.time * speed + b * 1.8) * amp +
+          Math.cos(x * 0.0024 - state.time * speed * 0.65) * (amp * 0.5);
+        const y = baseH + wave;
+        if (x === -step) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
 
-      const grad = ctx.createLinearGradient(0, baseHeight - 40, 0, baseHeight + 120);
-      grad.addColorStop(0, "rgba(72, 220, 210, 0)");
-      grad.addColorStop(0.35, `rgba(92, 225, 220, ${(0.07 - b * 0.015).toFixed(3)})`);
-      grad.addColorStop(0.7, `rgba(74, 156, 228, ${(0.045 - b * 0.01).toFixed(3)})`);
-      grad.addColorStop(1, "rgba(20, 60, 110, 0)");
+      const grad = ctx.createLinearGradient(0, baseH - 42, 0, baseH + 115);
+      grad.addColorStop(0, `${THEME.auroraCyan}0)`);
+      grad.addColorStop(0.35, `${THEME.auroraCyan}${(0.09 - b * 0.02).toFixed(3)})`);
+      grad.addColorStop(0.7, `${THEME.auroraBlue}${(0.06 - b * 0.014).toFixed(3)})`);
+      grad.addColorStop(1, `${THEME.auroraBlue}0)`);
 
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 70 + b * 18;
+      ctx.lineWidth = 68 + b * 16;
       ctx.lineCap = "round";
       ctx.stroke();
     }
     ctx.restore();
   }
 
+  function drawMoon() {
+    const moonX = state.width * 0.5;
+    const moonY = state.height * 0.23;
+    const r = Math.max(18, Math.min(state.width, state.height) * 0.04);
+
+    const halo = ctx.createRadialGradient(moonX, moonY, r * 0.35, moonX, moonY, r * 5);
+    halo.addColorStop(0, "rgba(190, 238, 255, 0.42)");
+    halo.addColorStop(0.38, "rgba(86, 200, 245, 0.14)");
+    halo.addColorStop(1, "rgba(10, 60, 110, 0)");
+
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, r * 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const disc = ctx.createRadialGradient(
+      moonX - r * 0.25,
+      moonY - r * 0.25,
+      r * 0.1,
+      moonX,
+      moonY,
+      r
+    );
+    disc.addColorStop(0, THEME.moonCore);
+    disc.addColorStop(0.78, THEME.moonMid);
+    disc.addColorStop(1, THEME.moonEdge);
+
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawMountains() {
     for (const layer of state.mountainLayers) {
-      const { points, baseY, colorTop, colorBottom, snowRimAlpha } = layer;
+      const { points, baseY, colorTop, colorBot, snowAlpha, snowLineRatio } = layer;
       if (points.length === 0) continue;
 
-      const grad = ctx.createLinearGradient(0, baseY - state.height * 0.6, 0, baseY);
+      // Base mountain body
+      const grad = ctx.createLinearGradient(0, baseY - state.height * 0.55, 0, baseY);
       grad.addColorStop(0, colorTop);
-      grad.addColorStop(1, colorBottom);
+      grad.addColorStop(1, colorBot);
 
       ctx.beginPath();
       ctx.moveTo(0, baseY + 20);
-      for (const pt of points) {
-        ctx.lineTo(pt.x, pt.y);
-      }
+      for (const pt of points) ctx.lineTo(pt.x, pt.y);
       ctx.lineTo(state.width, baseY + 20);
       ctx.closePath();
-
       ctx.fillStyle = grad;
       ctx.fill();
 
-      // Subtle icy ridge highlight
+      // Snow-capped slopes & crisp ridge facets
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i];
+        const b = points[i + 1];
+        const peak = a.y < b.y ? a : b;
+        const slope = a.y < b.y ? b : a;
+        if (peak.height < 28) continue;
+
+        const capDrop = peak.height * (1 - snowLineRatio) * 0.55;
+        const midY = Math.min(baseY, peak.y + capDrop);
+
+        ctx.beginPath();
+        ctx.moveTo(peak.x, peak.y);
+        ctx.lineTo(slope.x, Math.min(slope.y, midY + 10));
+        ctx.lineTo(lerp(peak.x, slope.x, 0.45), midY);
+        ctx.closePath();
+
+        ctx.fillStyle =
+          a.y < b.y
+            ? `rgba(232, 247, 255, ${(snowAlpha * 0.48).toFixed(3)})`
+            : `rgba(142, 212, 245, ${(snowAlpha * 0.34).toFixed(3)})`;
+        ctx.fill();
+      }
+
+      // Icy white-cyan rim highlight
       ctx.beginPath();
-      for (let i = 0; i < points.length; i++) {
-        const pt = points[i];
+      points.forEach((pt, i) => {
         if (i === 0) ctx.moveTo(pt.x, pt.y);
         else ctx.lineTo(pt.x, pt.y);
-      }
-      ctx.strokeStyle = `rgba(182, 220, 245, ${snowRimAlpha})`;
+      });
+      ctx.strokeStyle = `rgba(186, 236, 255, ${(snowAlpha * 0.55).toFixed(3)})`;
       ctx.lineWidth = 1.4;
       ctx.stroke();
+    }
+  }
+
+  function drawGlaciers() {
+    for (const g of state.glaciers) {
+      const span = g.x1 - g.x0;
+      const height = g.baseY - g.topY;
+
+      for (let i = 0; i < g.facets.length - 1; i++) {
+        const xA = g.x0 + span * g.facets[i];
+        const xB = g.x0 + span * g.facets[i + 1];
+        const yA = g.baseY - height * g.peaks[i];
+        const yB = g.baseY - height * g.peaks[i + 1];
+
+        // Vertical crystalline glacier face
+        const faceGrad = ctx.createLinearGradient(0, Math.min(yA, yB), 0, g.baseY);
+        if (i % 2 === 0) {
+          faceGrad.addColorStop(0, THEME.glacierTop);
+          faceGrad.addColorStop(0.28, THEME.glacierFace);
+          faceGrad.addColorStop(1, THEME.glacierDeep);
+        } else {
+          faceGrad.addColorStop(0, "#bcecff");
+          faceGrad.addColorStop(0.32, "#3da9d4");
+          faceGrad.addColorStop(1, THEME.glacierCrevasse);
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+        ctx.lineTo(xB, g.baseY);
+        ctx.lineTo(xA, g.baseY);
+        ctx.closePath();
+        ctx.fillStyle = faceGrad;
+        ctx.fill();
+
+        // Snow top lip on each facet
+        ctx.beginPath();
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+        ctx.lineTo(xB, yB + 6);
+        ctx.lineTo(xA, yA + 6);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(242, 252, 255, 0.82)";
+        ctx.fill();
+
+        // Faint cyan crevasse line
+        ctx.beginPath();
+        ctx.moveTo(xB, yB);
+        ctx.lineTo(xB, g.baseY);
+        ctx.strokeStyle = "rgba(180, 240, 255, 0.28)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Base water-line cyan glow
+      const glow = ctx.createLinearGradient(0, g.baseY - 4, 0, g.baseY + 8);
+      glow.addColorStop(0, `${THEME.channelGlow}0.35)`);
+      glow.addColorStop(1, `${THEME.channelGlow}0)`);
+      ctx.fillStyle = glow;
+      ctx.fillRect(g.x0, g.baseY - 4, span, 12);
     }
   }
 
@@ -345,8 +598,8 @@
         bank.y,
         bank.radiusX
       );
-      grad.addColorStop(0, `rgba(170, 210, 236, ${bank.alpha})`);
-      grad.addColorStop(1, "rgba(170, 210, 236, 0)");
+      grad.addColorStop(0, `rgba(186, 234, 255, ${bank.alpha})`);
+      grad.addColorStop(1, "rgba(186, 234, 255, 0)");
 
       ctx.save();
       ctx.translate(bank.x, bank.y);
@@ -359,49 +612,153 @@
     }
   }
 
-  function drawWater() {
+  function drawWaterAndChannel() {
     const waterY = state.height * CONFIG.waterLevelRatio;
-    const waterHeight = state.height - waterY;
+    const waterH = state.height - waterY;
 
+    // Deep icy fjord water
     const waterGrad = ctx.createLinearGradient(0, waterY, 0, state.height);
-    waterGrad.addColorStop(0, "#10283f");
-    waterGrad.addColorStop(0.28, "#081726");
-    waterGrad.addColorStop(1, "#030912");
-
+    waterGrad.addColorStop(0, THEME.waterTop);
+    waterGrad.addColorStop(0.35, THEME.waterMid);
+    waterGrad.addColorStop(1, THEME.waterDeep);
     ctx.fillStyle = waterGrad;
-    ctx.fillRect(0, waterY, state.width, waterHeight);
+    ctx.fillRect(0, waterY, state.width, waterH);
 
-    // Horizon line glow
-    const horizonGlow = ctx.createLinearGradient(0, waterY - 2, 0, waterY + 14);
-    horizonGlow.addColorStop(0, "rgba(130, 198, 236, 0.26)");
-    horizonGlow.addColorStop(1, "rgba(130, 198, 236, 0)");
-    ctx.fillStyle = horizonGlow;
-    ctx.fillRect(0, waterY - 2, state.width, 16);
-
-    // Shimmering moon reflection on the dark fjord water
-    const moonX = state.width * 0.5;
-    const rippleCount = 26;
+    // Subtle cyan shimmer ripples down the narrow channel
+    const rippleCount = 30;
     for (let i = 0; i < rippleCount; i++) {
-      const progress = i / rippleCount;
-      const y = waterY + 6 + progress * (waterHeight - 10);
-      const sway = Math.sin(state.time * 1.6 + i * 0.9) * (6 + progress * 18);
-      const halfWidth =
-        (16 + progress * 90) *
-        (0.75 + 0.25 * Math.sin(state.time * 2.1 + i * 1.3));
-      const alpha = (1 - progress * 0.8) * 0.24;
+      const t = i / rippleCount;
+      const y = waterY + 6 + t * (waterH - 12);
+      const bounds = getChannelBoundsAtY(y);
+      const centerX = (bounds.leftX + bounds.rightX) * 0.5;
+      const maxSpan = (bounds.rightX - bounds.leftX) * 0.36;
+      const sway = Math.sin(state.time * 1.5 + i * 0.9) * (4 + t * 14);
+      const halfW = maxSpan * (0.45 + 0.35 * Math.sin(state.time * 1.9 + i * 1.4));
+      const alpha = (1 - t * 0.65) * 0.28;
 
-      ctx.strokeStyle = `rgba(190, 230, 255, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = 1.2 + progress * 1.5;
+      ctx.strokeStyle = `${THEME.channelGlow}${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1 + t * 1.6;
       ctx.beginPath();
-      ctx.moveTo(moonX + sway - halfWidth, y);
-      ctx.lineTo(moonX + sway + halfWidth, y);
+      ctx.moveTo(centerX + sway - halfW, y);
+      ctx.lineTo(centerX + sway + halfW, y);
+      ctx.stroke();
+    }
+  }
+
+  function drawChannelBanks() {
+    const { left, right } = state.channelEdges;
+
+    const drawSide = (pts, isLeft) => {
+      const outerX = isLeft ? -10 : state.width + 10;
+
+      // Snowy top shelf
+      ctx.beginPath();
+      ctx.moveTo(outerX, pts[0].y);
+      for (const p of pts) ctx.lineTo(p.x, p.y);
+      ctx.lineTo(outerX, pts[pts.length - 1].y);
+      ctx.closePath();
+
+      const snowGrad = ctx.createLinearGradient(0, pts[0].y, 0, pts[pts.length - 1].y);
+      snowGrad.addColorStop(0, "#cdeeff");
+      snowGrad.addColorStop(0.5, THEME.bankSnowTop);
+      snowGrad.addColorStop(1, "#bfe6ff");
+      ctx.fillStyle = snowGrad;
+      ctx.fill();
+
+      // Icy cliff drop into the water channel
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (const p of pts) ctx.lineTo(p.x, p.y);
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const drop = 4 + (i / pts.length) * 20;
+        ctx.lineTo(pts[i].x, pts[i].y + drop);
+      }
+      ctx.closePath();
+
+      const edgeGrad = ctx.createLinearGradient(0, pts[0].y, 0, pts[pts.length - 1].y);
+      edgeGrad.addColorStop(0, THEME.bankSnowSide);
+      edgeGrad.addColorStop(1, THEME.bankCliff);
+      ctx.fillStyle = edgeGrad;
+      ctx.fill();
+
+      // Crisp cyan waterline highlight along the channel edge
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y + 1);
+        else ctx.lineTo(p.x, p.y + 1);
+      });
+      ctx.strokeStyle = "rgba(140, 234, 255, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    };
+
+    drawSide(left, true);
+    drawSide(right, false);
+  }
+
+  function drawIcePlatforms() {
+    for (const p of state.icePlatforms) {
+      const bob = Math.sin(state.time * p.bobSpeed + p.bobPhase) * (1.8 + p.depth * 2.4);
+      const y = p.baseY + bob;
+      const hw = p.width * 0.5;
+      const hh = p.topHeight * 0.5;
+
+      // Subtle ripple ring around floating ice
+      ctx.strokeStyle = `rgba(140, 232, 255, ${(0.22 + 0.08 * Math.sin(state.time * 2 + p.bobPhase)).toFixed(3)})`;
+      ctx.lineWidth = 1 + p.depth * 0.8;
+      ctx.beginPath();
+      ctx.ellipse(
+        p.x,
+        y + p.thickness * 0.85,
+        hw + 6 + Math.sin(state.time * 1.8 + p.bobPhase) * 2,
+        hh + 4,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+
+      // Submerged icy underside
+      const sideGrad = ctx.createLinearGradient(0, y, 0, y + p.thickness + hh);
+      sideGrad.addColorStop(0, THEME.iceSide);
+      sideGrad.addColorStop(1, THEME.iceDeep);
+
+      ctx.beginPath();
+      ctx.moveTo(p.x - hw, y);
+      ctx.lineTo(p.x - hw * 0.72, y + hh + p.thickness);
+      ctx.lineTo(p.x + hw * 0.72, y + hh + p.thickness);
+      ctx.lineTo(p.x + hw, y);
+      ctx.closePath();
+      ctx.fillStyle = sideGrad;
+      ctx.fill();
+
+      // Flat snowy top surface of the ice platform
+      const topGrad = ctx.createLinearGradient(p.x - hw, y - hh, p.x + hw, y + hh);
+      topGrad.addColorStop(0, THEME.iceTop);
+      topGrad.addColorStop(0.6, "#d7f4ff");
+      topGrad.addColorStop(1, "#a7e2fb");
+
+      ctx.beginPath();
+      ctx.moveTo(p.x - hw, y);
+      ctx.lineTo(p.x - hw * 0.65, y - hh);
+      ctx.lineTo(p.x + hw * 0.58, y - hh * 0.92);
+      ctx.lineTo(p.x + hw, y);
+      ctx.lineTo(p.x + hw * 0.68, y + hh * 0.85);
+      ctx.lineTo(p.x - hw * 0.62, y + hh * 0.92);
+      ctx.closePath();
+      ctx.fillStyle = topGrad;
+      ctx.fill();
+
+      // Bright cyan-white rim
+      ctx.strokeStyle = THEME.iceRim;
+      ctx.lineWidth = 1.2;
       ctx.stroke();
     }
   }
 
   function drawSnow() {
     for (const flake of state.snowflakes) {
-      ctx.fillStyle = `rgba(224, 242, 255, ${flake.alpha.toFixed(3)})`;
+      ctx.fillStyle = `rgba(232, 248, 255, ${flake.alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
       ctx.fill();
@@ -414,8 +771,11 @@
     drawAurora();
     drawMoon();
     drawMountains();
+    drawGlaciers();
     drawMist();
-    drawWater();
+    drawWaterAndChannel();
+    drawChannelBanks();
+    drawIcePlatforms();
     drawSnow();
   }
 
