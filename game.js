@@ -388,8 +388,14 @@
       const y = waterY + 26 + depth * (waterH - 130);
       const bounds = getChannelBoundsAtY(y);
       const channelW = Math.max(60, bounds.rightX - bounds.leftX);
-      const radius = lerp(14, 28, depth);
-      const x = bounds.leftX + channelW * (i % 2 === 0 ? 0.28 : 0.72);
+      const radius = lerp(13, 24, depth);
+      const lane = i % 2 === 0 ? "left" : "right";
+      const x =
+        state.currentLevel === 2
+          ? lane === "left"
+            ? lerp(bounds.leftX + radius + 12, state.width * 0.5 - 38, 0.5)
+            : lerp(state.width * 0.5 + 38, bounds.rightX - radius - 12, 0.5)
+          : bounds.leftX + channelW * (i % 2 === 0 ? 0.28 : 0.72);
 
       return {
         x,
@@ -397,10 +403,11 @@
         radius,
         height: radius * 1.45,
         depth,
+        lane,
         bobPhase: Math.random() * Math.PI * 2,
         bobSpeed: randomRange(1.2, 2.0),
         driftDir: i % 2 === 0 ? 1 : -1,
-        driftSpeed: lerp(6, 16, depth),
+        driftSpeed: state.currentLevel === 2 ? lerp(18, 34, depth) : lerp(6, 16, depth),
         hitFlash: 0,
       };
     });
@@ -661,8 +668,17 @@
     for (const berg of state.icebergs) {
       berg.hitFlash = Math.max(0, berg.hitFlash - dt * 3.5);
       const bounds = getChannelBoundsAtY(berg.baseY);
-      const minX = bounds.leftX + berg.radius + 10;
-      const maxX = bounds.rightX - berg.radius - 10;
+      let minX = bounds.leftX + berg.radius + 10;
+      let maxX = bounds.rightX - berg.radius - 10;
+      if (state.currentLevel === 2 && berg.lane) {
+        const dividerLeft = state.width * 0.5 - 32 - berg.radius;
+        const dividerRight = state.width * 0.5 + 32 + berg.radius;
+        if (berg.lane === "left" && dividerLeft > minX) {
+          maxX = dividerLeft;
+        } else if (berg.lane === "right" && dividerRight < maxX) {
+          minX = dividerRight;
+        }
+      }
       berg.x += berg.driftDir * berg.driftSpeed * dt;
       if (minX < maxX) {
         if (berg.x <= minX) {
