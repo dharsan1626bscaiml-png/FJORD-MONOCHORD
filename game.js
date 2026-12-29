@@ -74,6 +74,9 @@
     screenShake: 0,
     channelEdges: { left: [], right: [] },
     currentLevel: 1,
+    unlockedLevel: 1,
+    levelComplete: false,
+    victoryBurstTimer: 0,
     keys: new Set(),
     player: {
       x: window.innerWidth * 0.5,
@@ -110,6 +113,8 @@
       struggleTimer: 0,
       hasMoved: false,
       hasPluckedMatched: false,
+      sequenceIndex: 0,
+      targetSequence: [{ ratio: 0.5, label: "1:2", name: "Octave" }],
     },
   };
 
@@ -802,12 +807,50 @@
     m.isMatched = Math.abs(m.bridgeRatio - m.targetRatio) <= m.matchTolerance;
     if (m.isMatched) {
       m.struggleTimer = 0;
-      if (!wasMatched && currentScreen === "game") {
-        // Resonant celebratory pluck when locking onto the target ratio
+      if (!wasMatched && currentScreen === "game" && !state.levelComplete) {
         pluckMonochord();
+        // Advance through multi-ratio sequence for Level 1 (or complete single target)
+        if (m.sequenceIndex < m.targetSequence.length - 1) {
+          m.sequenceIndex += 1;
+          const next = m.targetSequence[m.sequenceIndex];
+          m.targetRatio = next.ratio;
+          m.targetLabel = next.label;
+          m.targetName = next.name;
+          m.isMatched = false;
+          m.struggleTimer = 0;
+          // Emit celebration sparks
+          for (let s = 0; s < 14; s++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = randomRange(70, 210);
+            state.sparks.push({
+              x: state.player.x,
+              y: state.player.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 40,
+              size: randomRange(2.2, 4.8),
+              alpha: 1,
+            });
+          }
+        } else {
+          triggerLevelComplete();
+        }
       }
     } else if (currentScreen === "game") {
       m.struggleTimer += dt;
+    }
+
+    if (state.victoryBurstTimer > 0) {
+      state.victoryBurstTimer = Math.max(0, state.victoryBurstTimer - dt);
+      if (Math.random() < dt * 28) {
+        state.sparks.push({
+          x: randomRange(state.width * 0.25, state.width * 0.75),
+          y: randomRange(state.height * 0.2, state.height * 0.65),
+          vx: randomRange(-40, 40),
+          vy: randomRange(-90, -20),
+          size: randomRange(2.5, 5),
+          alpha: 1,
+        });
+      }
     }
 
     // Track tutorial step completion (movement)
@@ -832,11 +875,59 @@
   }
 
   const LEVEL_TARGETS = {
-    1: { ratio: 0.5, label: "1:2", name: "Octave" },
-    2: { ratio: 2 / 3, label: "2:3", name: "Fifth" },
-    3: { ratio: 0.75, label: "3:4", name: "Fourth" },
-    4: { ratio: 0.8, label: "4:5", name: "Major Third" },
+    1: [
+      { ratio: 0.5, label: "1:2", name: "Octave" },
+      { ratio: 2 / 3, label: "2:3", name: "Fifth" },
+      { ratio: 0.75, label: "3:4", name: "Fourth" },
+    ],
+    2: [{ ratio: 2 / 3, label: "2:3", name: "Fifth" }],
+    3: [{ ratio: 0.75, label: "3:4", name: "Fourth" }],
+    4: [{ ratio: 0.8, label: "4:5", name: "Major Third" }],
   };
+
+  function triggerLevelComplete() {
+    state.levelComplete = true;
+    state.victoryBurstTimer = 2.6;
+    const nextLvl = state.currentLevel + 1;
+    if (nextLvl > state.unlockedLevel) {
+      state.unlockedLevel = nextLvl;
+      const card = document.querySelector(`.level-card[data-level='${nextLvl}']`);
+      if (card) {
+        card.disabled = false;
+        card.classList.remove("is-locked");
+        const numEl = card.querySelector(".level-num");
+        const metaEl = card.querySelector(".level-meta");
+        if (numEl) numEl.textContent = String(nextLvl).padStart(2, "0");
+        if (metaEl && nextLvl === 2) metaEl.textContent = "Drifting Floes";
+      }
+    }
+
+    if (victoryTitle && victorySubtitle && btnNextLevel) {
+      const padded = String(state.currentLevel).padStart(2, "0");
+      victoryTitle.textContent = `LEVEL ${padded} COMPLETE`;
+      if (nextLvl <= 4) {
+        victorySubtitle.textContent = `All target string ratios matched! Level ${String(nextLvl).padStart(2, "0")} is now unlocked.`;
+        btnNextLevel.hidden = false;
+      } else {
+        victorySubtitle.textContent = "You have mastered every harmonic ratio in the Fjord Monochord!";
+        btnNextLevel.hidden = true;
+      }
+    }
+
+    for (let s = 0; s < 32; s++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = randomRange(90, 280);
+      state.sparks.push({
+        x: state.player.x,
+        y: state.player.y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 60,
+        size: randomRange(2.5, 5.2),
+        alpha: 1,
+      });
+    }
+    showScreen("victory");
+  }
 
   function updateRatioHud() {
     if (!hudCurrentRatio || !hudTargetRatio || !hudRatioPanel || !hudMatchStatus) {
@@ -1866,7 +1957,11 @@
     menu: document.getElementById("menuScreen"),
     levels: document.getElementById("levelsScreen"),
     instructions: document.getElementById("instructionsScreen"),
+    victory: document.getElementById("victoryScreen"),
   };
+  const victoryTitle = document.getElementById("victoryTitle");
+  const victorySubtitle = document.getElementById("victorySubtitle");
+  const btnNextLevel = document.getElementById("btnNextLevel");
   const gameHud = document.getElementById("gameHud");
   const hudLevelName = document.getElementById("hudLevelName");
   const hudRatioPanel = document.getElementById("hudRatioPanel");
@@ -1901,9 +1996,14 @@
 
   function startLevel(levelNumber, levelName) {
     state.currentLevel = levelNumber;
+    state.levelComplete = false;
+    state.victoryBurstTimer = 0;
     const label = `${String(levelNumber).padStart(2, "0")} · ${levelName}`;
     hudLevelName.textContent = label;
-    const target = LEVEL_TARGETS[levelNumber] || LEVEL_TARGETS[1];
+    const seq = LEVEL_TARGETS[levelNumber] || LEVEL_TARGETS[1];
+    state.monochord.targetSequence = seq;
+    state.monochord.sequenceIndex = 0;
+    const target = seq[0];
     state.monochord.targetRatio = target.ratio;
     state.monochord.targetLabel = target.label;
     state.monochord.targetName = target.name;
@@ -1936,6 +2036,23 @@
   document.getElementById("btnMenuFromGame").addEventListener("click", () => {
     showScreen("menu");
   });
+
+  if (btnNextLevel) {
+    btnNextLevel.addEventListener("click", () => {
+      const next = state.currentLevel + 1;
+      const names = { 2: "Cyan Passage", 3: "Frost Spire", 4: "Midnight Chasm" };
+      if (next <= 4) {
+        startLevel(next, names[next]);
+      } else {
+        showScreen("menu");
+      }
+    });
+  }
+
+  const btnVictoryMenu = document.getElementById("btnVictoryMenu");
+  if (btnVictoryMenu) {
+    btnVictoryMenu.addEventListener("click", () => showScreen("menu"));
+  }
 
   document.querySelectorAll("[data-back='menu']").forEach((btn) => {
     btn.addEventListener("click", () => showScreen("menu"));

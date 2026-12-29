@@ -34,10 +34,10 @@
             <span class="level-name">Glacial Whisper</span>
             <span class="level-meta">Calm Channels</span>
           </button>
-          <button class="level-card" type="button" data-level="2" data-name="Cyan Passage">
-            <span class="level-num">02</span>
+          <button class="level-card is-locked" type="button" data-level="2" data-name="Cyan Passage" disabled>
+            <span class="level-num">02 · LOCKED</span>
             <span class="level-name">Cyan Passage</span>
-            <span class="level-meta">Drifting Floes</span>
+            <span class="level-meta">Complete Level 01</span>
           </button>
           <button class="level-card" type="button" data-level="3" data-name="Frost Spire">
             <span class="level-num">03</span>
@@ -65,6 +65,19 @@
           <li><strong>Controls:</strong> Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to move, <kbd>Space</kbd> to pulse, and <kbd>Esc</kbd> to return to menu.</li>
         </ul>
         <button class="btn btn-secondary btn-back" type="button" data-back="menu">BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- Victory Screen Overlay -->
+    <section id="victoryScreen" class="overlay-screen" aria-label="Level Complete" aria-hidden="true">
+      <div class="glass-card victory-card">
+        <p class="menu-eyebrow">HARMONY ACHIEVED</p>
+        <h2 id="victoryTitle" class="panel-title">LEVEL 01 COMPLETE</h2>
+        <p id="victorySubtitle" class="victory-subtitle">All target string ratios matched with precision. Level 02 · Cyan Passage is now unlocked.</p>
+        <div class="victory-actions">
+          <button id="btnNextLevel" class="btn btn-primary" type="button">NEXT LEVEL</button>
+          <button id="btnVictoryMenu" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
       </div>
     </section>
 

@@ -170,6 +170,36 @@ body {
   box-shadow: 0 8px 24px rgba(10, 120, 180, 0.28);
 }
 
+.level-card.is-locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.level-card.is-locked:hover {
+  transform: none;
+  border-color: var(--border-ice);
+  background: rgba(12, 48, 82, 0.52);
+  box-shadow: none;
+}
+
+.victory-card {
+  text-align: center;
+  max-width: 460px;
+}
+
+.victory-subtitle {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.victory-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(260px, 100%);
+}
+
 .level-num {
   font-size: 0.72rem;
   font-weight: 700;
