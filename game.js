@@ -83,7 +83,10 @@
       batteryA: 100,
       batteryB: 100,
       dashTimer: 0,
+      dashCooldown: 0,
+      dashCooldownMax: 0.85,
       dashWarnTimer: 0,
+      afterimages: [],
     },
     pulses: [],
     wake: [],
@@ -410,26 +413,45 @@
       currentScreen === "game" &&
       (state.keys.has("KeyF") ||
         (isMoving && (state.keys.has("ShiftLeft") || state.keys.has("ShiftRight"))));
-    const dashCostA = 28 * dt;
-    const dashCostB = 22 * dt;
-    const canDash = p.batteryA >= 8 && p.batteryB >= 8;
-    const isDashing = dashRequested && isMoving && canDash;
+    const dashCostA = 18;
+    const dashCostB = 14;
+    const canDash = p.batteryA >= 12 && p.batteryB >= 12;
 
-    if (dashRequested && isMoving && !canDash) {
-      p.dashWarnTimer = 0.65;
-    }
+    p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+    p.dashTimer = Math.max(0, p.dashTimer - dt);
     p.dashWarnTimer = Math.max(0, p.dashWarnTimer - dt);
 
-    const maxSpeed = isDashing ? 480 : 280;
-    const activeAccel = isDashing ? 1150 : accel;
+    if (dashRequested && isMoving && p.dashCooldown <= 0) {
+      if (canDash) {
+        p.batteryA = Math.max(0, p.batteryA - dashCostA);
+        p.batteryB = Math.max(0, p.batteryB - dashCostB);
+        p.dashTimer = 0.24;
+        p.dashCooldown = p.dashCooldownMax;
+        p.vx += inputX * 420;
+        p.vy += inputY * 420;
+        p.pluckTimer = 0.35;
+      } else {
+        p.dashWarnTimer = 0.65;
+      }
+    }
+
+    const isDashing = p.dashTimer > 0;
+    const maxSpeed = isDashing ? 560 : 280;
+    const activeAccel = isDashing ? 920 : accel;
     const damping = Math.exp(-4.5 * dt);
 
-    if (isDashing) {
-      p.batteryA = Math.max(0, p.batteryA - dashCostA);
-      p.batteryB = Math.max(0, p.batteryB - dashCostB);
-      p.dashTimer = 0.12;
-    } else {
-      p.dashTimer = Math.max(0, p.dashTimer - dt);
+    // Emit glowing afterimages while dashing
+    if (isDashing && Math.random() < dt * 40) {
+      p.afterimages.push({
+        x: p.x,
+        y: p.y,
+        tilt: p.tilt,
+        alpha: 0.45,
+      });
+    }
+    for (let i = p.afterimages.length - 1; i >= 0; i--) {
+      p.afterimages[i].alpha -= 2.2 * dt;
+      if (p.afterimages[i].alpha <= 0) p.afterimages.splice(i, 1);
     }
 
     p.vx += inputX * activeAccel * dt;
@@ -1276,6 +1298,49 @@
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.ellipse(w.x, w.y, w.r * 1.4, w.r * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Dash afterimage trail
+    for (const ghost of p.afterimages) {
+      ctx.save();
+      ctx.translate(ghost.x, ghost.y);
+      ctx.rotate(ghost.tilt);
+      ctx.globalAlpha = ghost.alpha;
+      ctx.fillStyle = "#7ef2ff";
+      ctx.beginPath();
+      ctx.moveTo(-25, 2);
+      ctx.lineTo(-13, -7);
+      ctx.lineTo(13, -7);
+      ctx.lineTo(25, 2);
+      ctx.lineTo(15, 8);
+      ctx.lineTo(-15, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Cooldown ring indicator around the vehicle when recharging dash
+    if (p.dashCooldown > 0) {
+      const readyFrac = 1 - p.dashCooldown / p.dashCooldownMax;
+      ctx.strokeStyle = "rgba(92, 225, 255, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 6, 36, 15, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#94f7ff";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(
+        x,
+        y + 6,
+        36,
+        15,
+        0,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * readyFrac
+      );
       ctx.stroke();
     }
 
