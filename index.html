@@ -9,9 +9,73 @@
 <body>
   <main class="game-container">
     <canvas id="gameCanvas" aria-label="Fjord Monochord game canvas"></canvas>
-    <div class="hud" aria-hidden="true">
-      <h1 class="hud__title">FJORD MONOCHORD</h1>
-    </div>
+
+    <!-- Main Menu Screen -->
+    <section id="menuScreen" class="overlay-screen is-active" aria-label="Main Menu">
+      <div class="menu-panel">
+        <p class="menu-eyebrow">ACOUSTIC ARCTIC JOURNEY</p>
+        <h1 class="menu-title">FJORD MONOCHORD</h1>
+        <div class="menu-divider" aria-hidden="true"></div>
+        <nav class="menu-actions" aria-label="Main menu actions">
+          <button id="btnPlay" class="btn btn-primary" type="button">PLAY</button>
+          <button id="btnLevels" class="btn btn-secondary" type="button">LEVEL SELECTION</button>
+          <button id="btnInstructions" class="btn btn-secondary" type="button">INSTRUCTIONS</button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- Level Selection Screen -->
+    <section id="levelsScreen" class="overlay-screen" aria-label="Level Selection" aria-hidden="true">
+      <div class="glass-card">
+        <h2 class="panel-title">LEVEL SELECTION</h2>
+        <div class="level-grid">
+          <button class="level-card" type="button" data-level="1" data-name="Glacial Whisper">
+            <span class="level-num">01</span>
+            <span class="level-name">Glacial Whisper</span>
+            <span class="level-meta">Calm Channels</span>
+          </button>
+          <button class="level-card" type="button" data-level="2" data-name="Cyan Passage">
+            <span class="level-num">02</span>
+            <span class="level-name">Cyan Passage</span>
+            <span class="level-meta">Drifting Floes</span>
+          </button>
+          <button class="level-card" type="button" data-level="3" data-name="Frost Spire">
+            <span class="level-num">03</span>
+            <span class="level-name">Frost Spire</span>
+            <span class="level-meta">Narrow Straits</span>
+          </button>
+          <button class="level-card" type="button" data-level="4" data-name="Midnight Chasm">
+            <span class="level-num">04</span>
+            <span class="level-name">Midnight Chasm</span>
+            <span class="level-meta">Deep Aurora</span>
+          </button>
+        </div>
+        <button class="btn btn-secondary btn-back" type="button" data-back="menu">BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- Instructions Screen -->
+    <section id="instructionsScreen" class="overlay-screen" aria-label="Instructions" aria-hidden="true">
+      <div class="glass-card">
+        <h2 class="panel-title">INSTRUCTIONS</h2>
+        <ul class="instructions-list">
+          <li><strong>Navigate the Fjord:</strong> Guide your resonance through narrow icy water channels and floating ice platforms.</li>
+          <li><strong>Pluck the Monochord:</strong> Use sound pulses to calm the drift and align glacial floes across the gap.</li>
+          <li><strong>Watch the Current:</strong> Ice platforms gently bob and shift between the snowy banks.</li>
+          <li><strong>Controls:</strong> Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to move, <kbd>Space</kbd> to pulse, and <kbd>Esc</kbd> to return to menu.</li>
+        </ul>
+        <button class="btn btn-secondary btn-back" type="button" data-back="menu">BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- In-Game Minimal HUD -->
+    <header id="gameHud" class="game-hud" aria-hidden="true">
+      <div class="hud-badge">
+        <span class="hud-label">LEVEL</span>
+        <span id="hudLevelName" class="hud-value">01 · Glacial Whisper</span>
+      </div>
+      <button id="btnMenuFromGame" class="btn btn-hud" type="button">MENU</button>
+    </header>
   </main>
 
   <script src="game.js"></script>

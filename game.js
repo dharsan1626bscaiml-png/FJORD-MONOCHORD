@@ -797,6 +797,70 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Screen Navigation & Menu Controls
+  // ---------------------------------------------------------------------------
+  const screens = {
+    menu: document.getElementById("menuScreen"),
+    levels: document.getElementById("levelsScreen"),
+    instructions: document.getElementById("instructionsScreen"),
+  };
+  const gameHud = document.getElementById("gameHud");
+  const hudLevelName = document.getElementById("hudLevelName");
+
+  let currentScreen = "menu";
+
+  function showScreen(name) {
+    currentScreen = name;
+    for (const [key, el] of Object.entries(screens)) {
+      const active = key === name;
+      el.classList.toggle("is-active", active);
+      el.setAttribute("aria-hidden", String(!active));
+    }
+
+    const inGame = name === "game";
+    gameHud.classList.toggle("is-active", inGame);
+    gameHud.setAttribute("aria-hidden", String(!inGame));
+  }
+
+  function startLevel(levelNumber, levelName) {
+    const label = `${String(levelNumber).padStart(2, "0")} · ${levelName}`;
+    hudLevelName.textContent = label;
+    showScreen("game");
+  }
+
+  document.getElementById("btnPlay").addEventListener("click", () => {
+    startLevel(1, "Glacial Whisper");
+  });
+
+  document.getElementById("btnLevels").addEventListener("click", () => {
+    showScreen("levels");
+  });
+
+  document.getElementById("btnInstructions").addEventListener("click", () => {
+    showScreen("instructions");
+  });
+
+  document.getElementById("btnMenuFromGame").addEventListener("click", () => {
+    showScreen("menu");
+  });
+
+  document.querySelectorAll("[data-back='menu']").forEach((btn) => {
+    btn.addEventListener("click", () => showScreen("menu"));
+  });
+
+  document.querySelectorAll(".level-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      startLevel(Number(card.dataset.level), card.dataset.name);
+    });
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && currentScreen !== "menu") {
+      showScreen("menu");
+    }
+  });
+
+  // ---------------------------------------------------------------------------
   // Init
   // ---------------------------------------------------------------------------
   window.addEventListener("resize", resize);
