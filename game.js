@@ -109,6 +109,13 @@
     return a + (b - a) * t;
   }
 
+  const BRIDGE_MIN = 0.15;
+  const BRIDGE_MAX = 0.85;
+
+  function clampBridgeRatio(value) {
+    return Math.min(BRIDGE_MAX, Math.max(BRIDGE_MIN, value));
+  }
+
   // ---------------------------------------------------------------------------
   // Procedural Scene Generators
   // ---------------------------------------------------------------------------
@@ -512,14 +519,16 @@
     // Monochord string bridge adjustment & vibration decay
     const m = state.monochord;
     if (currentScreen === "game") {
-      const moveSpeed = 0.48 * dt;
+      const fine = state.keys.has("ShiftLeft") || state.keys.has("ShiftRight");
+      const moveSpeed = (fine ? 0.08 : 0.42) * dt;
       if (state.keys.has("KeyQ") || state.keys.has("BracketLeft")) {
-        m.bridgeRatio = Math.max(0.15, m.bridgeRatio - moveSpeed);
+        m.bridgeRatio = clampBridgeRatio(m.bridgeRatio - moveSpeed);
       }
       if (state.keys.has("KeyE") || state.keys.has("BracketRight")) {
-        m.bridgeRatio = Math.min(0.85, m.bridgeRatio + moveSpeed);
+        m.bridgeRatio = clampBridgeRatio(m.bridgeRatio + moveSpeed);
       }
     }
+    m.bridgeRatio = clampBridgeRatio(m.bridgeRatio);
     m.phase += dt * 48;
     m.pluckLeft = Math.max(0, m.pluckLeft - dt * 1.15);
     m.pluckRight = Math.max(0, m.pluckRight - dt * 1.35);
@@ -631,7 +640,7 @@
     ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "rgba(100, 228, 255, 0.9)";
     ctx.textAlign = "left";
-    ctx.fillText("MONOCHORD BRIDGE  ·  DRAG OR Q / E", x + 18, y + 20);
+    ctx.fillText("MONOCHORD  ·  DRAG / SCROLL / Q·E / SHIFT FINE", x + 18, y + 20);
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#eefaff";
@@ -1405,6 +1414,18 @@
       pluckMonochord();
     }
 
+    if (currentScreen === "game") {
+      if (event.code === "KeyZ" || event.code === "Comma") {
+        state.monochord.bridgeRatio = clampBridgeRatio(
+          state.monochord.bridgeRatio - 0.005
+        );
+      } else if (event.code === "KeyC" || event.code === "Period") {
+        state.monochord.bridgeRatio = clampBridgeRatio(
+          state.monochord.bridgeRatio + 0.005
+        );
+      }
+    }
+
     if (event.key === "Escape" && currentScreen !== "menu") {
       showScreen("menu");
     }
@@ -1422,7 +1443,7 @@
     const strX0 = x + 34;
     const strLen = Math.max(1, w - 68);
     const ratio = (px - strX0) / strLen;
-    state.monochord.bridgeRatio = Math.min(0.85, Math.max(0.15, ratio));
+    state.monochord.bridgeRatio = clampBridgeRatio(ratio);
   }
 
   canvas.addEventListener("pointerdown", (event) => {
@@ -1439,13 +1460,46 @@
   });
 
   window.addEventListener("pointermove", (event) => {
-    if (!state.monochord.isDragging) return;
-    setBridgeFromClientX(event.clientX);
+    if (state.monochord.isDragging) {
+      setBridgeFromClientX(event.clientX);
+      canvas.style.cursor = "ew-resize";
+      return;
+    }
+    if (currentScreen === "game") {
+      const rect = canvas.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      const { x, y, w, h } = state.monochord.bounds;
+      const overPanel = px >= x && px <= x + w && py >= y && py <= y + h;
+      canvas.style.cursor = overPanel ? "ew-resize" : "default";
+    } else {
+      canvas.style.cursor = "default";
+    }
   });
 
   window.addEventListener("pointerup", () => {
     state.monochord.isDragging = false;
   });
+
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      if (currentScreen !== "game") return;
+      const rect = canvas.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      const { x, y, w, h } = state.monochord.bounds;
+      if (px >= x && px <= x + w && py >= y && py <= y + h) {
+        event.preventDefault();
+        const step = event.shiftKey ? 0.001 : 0.005;
+        const delta = event.deltaY < 0 ? step : -step;
+        state.monochord.bridgeRatio = clampBridgeRatio(
+          state.monochord.bridgeRatio + delta
+        );
+      }
+    },
+    { passive: false }
+  );
 
   // ---------------------------------------------------------------------------
   // Init
