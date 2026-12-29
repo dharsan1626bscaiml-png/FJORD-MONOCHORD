@@ -69,6 +69,20 @@
     glaciers: [],
     icePlatforms: [],
     channelEdges: { left: [], right: [] },
+    keys: new Set(),
+    player: {
+      x: window.innerWidth * 0.5,
+      y: window.innerHeight * 0.84,
+      vx: 0,
+      vy: 0,
+      radius: 22,
+      tilt: 0,
+      pulseWave: 0,
+      pluckTimer: 0,
+      hitFlash: 0,
+    },
+    pulses: [],
+    wake: [],
   };
 
   // ---------------------------------------------------------------------------
@@ -331,6 +345,156 @@
     buildGlaciers();
     buildChannelBanks();
     buildIcePlatforms();
+    resetPlayerPosition();
+  }
+
+  function resetPlayerPosition() {
+    const startY = state.height * 0.84;
+    const bounds = getChannelBoundsAtY(startY);
+    state.player.x = (bounds.leftX + bounds.rightX) * 0.5;
+    state.player.y = startY;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.tilt = 0;
+    state.player.pluckTimer = 0;
+    state.player.hitFlash = 0;
+    state.pulses = [];
+    state.wake = [];
+  }
+
+  function updatePlayer(dt) {
+    const p = state.player;
+    const accel = 560;
+    const maxSpeed = 280;
+    const damping = Math.exp(-4.5 * dt);
+
+    let inputX = 0;
+    let inputY = 0;
+    if (currentScreen === "game") {
+      if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) inputX -= 1;
+      if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) inputX += 1;
+      if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) inputY -= 1;
+      if (state.keys.has("ArrowDown") || state.keys.has("KeyS")) inputY += 1;
+    }
+
+    // Normalize diagonal input
+    if (inputX !== 0 && inputY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      inputX *= inv;
+      inputY *= inv;
+    }
+
+    p.vx += inputX * accel * dt;
+    p.vy += inputY * accel * dt;
+
+    // Apply smooth water damping when no input on that axis
+    if (inputX === 0) p.vx *= damping;
+    if (inputY === 0) p.vy *= damping;
+
+    // Clamp max speed
+    const speed = Math.hypot(p.vx, p.vy);
+    if (speed > maxSpeed) {
+      const scale = maxSpeed / speed;
+      p.vx *= scale;
+      p.vy *= scale;
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Smooth banking tilt based on horizontal velocity
+    const targetTilt = (p.vx / maxSpeed) * 0.18;
+    p.tilt += (targetTilt - p.tilt) * Math.min(1, dt * 8);
+
+    // Decay feedback timers
+    p.pluckTimer = Math.max(0, p.pluckTimer - dt);
+    p.hitFlash = Math.max(0, p.hitFlash - dt * 3.5);
+
+    // Vertical fjord channel bounds
+    const waterY = state.height * CONFIG.waterLevelRatio;
+    const minY = waterY + 26;
+    const maxY = state.height - 28;
+    if (p.y < minY) {
+      p.y = minY;
+      p.vy = Math.abs(p.vy) * 0.35;
+    } else if (p.y > maxY) {
+      p.y = maxY;
+      p.vy = -Math.abs(p.vy) * 0.35;
+    }
+
+    // Collision with narrow water channel banks
+    const bounds = getChannelBoundsAtY(p.y);
+    const leftWall = bounds.leftX + p.radius + 8;
+    const rightWall = bounds.rightX - p.radius - 8;
+    if (leftWall < rightWall) {
+      if (p.x < leftWall) {
+        p.x = leftWall;
+        p.vx = Math.abs(p.vx) * 0.4;
+        p.hitFlash = Math.max(p.hitFlash, 0.55);
+      } else if (p.x > rightWall) {
+        p.x = rightWall;
+        p.vx = -Math.abs(p.vx) * 0.4;
+        p.hitFlash = Math.max(p.hitFlash, 0.55);
+      }
+    } else {
+      p.x = (bounds.leftX + bounds.rightX) * 0.5;
+    }
+
+    // Collision with floating ice platforms
+    for (const floe of state.icePlatforms) {
+      const rx = floe.width * 0.5 + p.radius * 0.85;
+      const ry = floe.topHeight * 0.55 + p.radius * 0.55;
+      const dx = p.x - floe.x;
+      const dy = p.y - floe.baseY;
+      const nx = dx / rx;
+      const ny = dy / ry;
+      const distSq = nx * nx + ny * ny;
+
+      if (distSq < 1 && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        const pushX = (nx / dist) * (1 - dist) * rx;
+        const pushY = (ny / dist) * (1 - dist) * ry;
+        p.x += pushX;
+        p.y += pushY;
+
+        // Soft bounce away from the ice floe
+        const normalX = nx / dist;
+        const normalY = ny / dist;
+        const dot = p.vx * normalX + p.vy * normalY;
+        if (dot < 0) {
+          p.vx -= 1.45 * dot * normalX;
+          p.vy -= 1.45 * dot * normalY;
+        }
+        p.hitFlash = 0.85;
+
+        // Nudge the drifting floe gently
+        floe.driftDir = dx > 0 ? -1 : 1;
+      }
+    }
+
+    // Emit wake ripples while moving
+    if (speed > 24 && Math.random() < dt * 18) {
+      state.wake.push({
+        x: p.x - p.vx * 0.04,
+        y: p.y + 8,
+        r: 8,
+        alpha: 0.42,
+      });
+    }
+    for (let i = state.wake.length - 1; i >= 0; i--) {
+      const w = state.wake[i];
+      w.r += 42 * dt;
+      w.alpha -= 0.72 * dt;
+      if (w.alpha <= 0) state.wake.splice(i, 1);
+    }
+
+    // Expanding monochord pulse rings
+    for (let i = state.pulses.length - 1; i >= 0; i--) {
+      const ring = state.pulses[i];
+      ring.r += 240 * dt;
+      ring.alpha -= 0.9 * dt;
+      if (ring.alpha <= 0) state.pulses.splice(i, 1);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -380,6 +544,8 @@
       if (flake.x < -8) flake.x = state.width + 8;
       if (flake.x > state.width + 8) flake.x = -8;
     }
+
+    updatePlayer(dt);
   }
 
   // ---------------------------------------------------------------------------
@@ -765,6 +931,106 @@
     }
   }
 
+  function drawPlayerVehicle() {
+    const p = state.player;
+    const bob = Math.sin(state.time * 2.8) * 2.2;
+    const x = p.x;
+    const y = p.y + bob;
+
+    // Wake ripples
+    for (const w of state.wake) {
+      ctx.strokeStyle = `rgba(140, 232, 255, ${w.alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(w.x, w.y, w.r * 1.4, w.r * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Expanding monochord soundwave pulses
+    for (const ring of state.pulses) {
+      ctx.strokeStyle = `rgba(104, 236, 255, ${ring.alpha.toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(ring.x, ring.y, ring.r, ring.r * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(p.tilt);
+
+    // Waterline glow under the glacier-floe hull
+    const glow = ctx.createRadialGradient(0, 8, 4, 0, 8, 34);
+    glow.addColorStop(
+      0,
+      p.hitFlash > 0.05
+        ? `rgba(220, 250, 255, ${(0.55 + p.hitFlash * 0.3).toFixed(3)})`
+        : "rgba(72, 224, 255, 0.42)"
+    );
+    glow.addColorStop(1, "rgba(72, 224, 255, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 34, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Submerged blue-cyan hull underside
+    const hullSide = ctx.createLinearGradient(0, 0, 0, 14);
+    hullSide.addColorStop(0, "#3db2db");
+    hullSide.addColorStop(1, "#0f4f78");
+    ctx.fillStyle = hullSide;
+    ctx.beginPath();
+    ctx.moveTo(-26, 2);
+    ctx.lineTo(-18, 13);
+    ctx.lineTo(18, 13);
+    ctx.lineTo(26, 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glacier-floe deck
+    const deck = ctx.createLinearGradient(-24, -8, 24, 8);
+    deck.addColorStop(0, "#f2fcff");
+    deck.addColorStop(0.55, "#ccefff");
+    deck.addColorStop(1, "#85dcfa");
+    ctx.fillStyle = deck;
+    ctx.beginPath();
+    ctx.moveTo(-27, 2);
+    ctx.lineTo(-14, -7);
+    ctx.lineTo(14, -7);
+    ctx.lineTo(27, 2);
+    ctx.lineTo(16, 8);
+    ctx.lineTo(-16, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = p.hitFlash > 0.1 ? "#ffffff" : "#7ce4ff";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Monochord bridge spires
+    ctx.fillStyle = "#dff6ff";
+    ctx.fillRect(-15, -16, 3.5, 11);
+    ctx.fillRect(11.5, -16, 3.5, 11);
+
+    // Vibrating glowing cyan monochord string
+    const vib = p.pluckTimer > 0 ? Math.sin(state.time * 58) * (p.pluckTimer * 7) : Math.sin(state.time * 4) * 0.4;
+    ctx.strokeStyle = "#8bf2ff";
+    ctx.lineWidth = p.pluckTimer > 0 ? 2.4 : 1.7;
+    ctx.shadowColor = "#42e3ff";
+    ctx.shadowBlur = p.pluckTimer > 0 ? 14 : 7;
+    ctx.beginPath();
+    ctx.moveTo(-13, -14);
+    ctx.quadraticCurveTo(0, -14 + vib, 13, -14);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Resonator crystal core
+    ctx.fillStyle = "#e8fcff";
+    ctx.beginPath();
+    ctx.arc(0, -1, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     drawSky();
     drawStars();
@@ -776,6 +1042,7 @@
     drawWaterAndChannel();
     drawChannelBanks();
     drawIcePlatforms();
+    drawPlayerVehicle();
     drawSnow();
   }
 
@@ -825,6 +1092,7 @@
   function startLevel(levelNumber, levelName) {
     const label = `${String(levelNumber).padStart(2, "0")} · ${levelName}`;
     hudLevelName.textContent = label;
+    resetPlayerPosition();
     showScreen("game");
   }
 
@@ -855,9 +1123,32 @@
   });
 
   window.addEventListener("keydown", (event) => {
+    if (
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(
+        event.code
+      )
+    ) {
+      event.preventDefault();
+    }
+    state.keys.add(event.code);
+
+    if (event.code === "Space" && currentScreen === "game") {
+      state.player.pluckTimer = 0.65;
+      state.pulses.push({
+        x: state.player.x,
+        y: state.player.y + 4,
+        r: 18,
+        alpha: 0.78,
+      });
+    }
+
     if (event.key === "Escape" && currentScreen !== "menu") {
       showScreen("menu");
     }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    state.keys.delete(event.code);
   });
 
   // ---------------------------------------------------------------------------
