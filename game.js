@@ -83,6 +83,14 @@
     },
     pulses: [],
     wake: [],
+    monochord: {
+      bridgeRatio: 0.5, // 0.15 .. 0.85
+      isDragging: false,
+      pluckLeft: 0,
+      pluckRight: 0,
+      phase: 0,
+      bounds: { x: 0, y: 0, w: 0, h: 0 },
+    },
   };
 
   // ---------------------------------------------------------------------------
@@ -495,6 +503,192 @@
       ring.alpha -= 0.9 * dt;
       if (ring.alpha <= 0) state.pulses.splice(i, 1);
     }
+
+    // Monochord string bridge adjustment & vibration decay
+    const m = state.monochord;
+    if (currentScreen === "game") {
+      const moveSpeed = 0.48 * dt;
+      if (state.keys.has("KeyQ") || state.keys.has("BracketLeft")) {
+        m.bridgeRatio = Math.max(0.15, m.bridgeRatio - moveSpeed);
+      }
+      if (state.keys.has("KeyE") || state.keys.has("BracketRight")) {
+        m.bridgeRatio = Math.min(0.85, m.bridgeRatio + moveSpeed);
+      }
+    }
+    m.phase += dt * 48;
+    m.pluckLeft = Math.max(0, m.pluckLeft - dt * 1.15);
+    m.pluckRight = Math.max(0, m.pluckRight - dt * 1.35);
+  }
+
+  function getMonochordIntervalLabel(ratio) {
+    const known = [
+      { r: 0.25, label: "1:4 Double Octave" },
+      { r: 1 / 3, label: "1:3 Twelfth" },
+      { r: 0.5, label: "1:2 Octave" },
+      { r: 2 / 3, label: "2:3 Fifth" },
+      { r: 0.75, label: "3:4 Fourth" },
+      { r: 0.8, label: "4:5 Major Third" },
+    ];
+    for (const k of known) {
+      if (Math.abs(ratio - k.r) < 0.025) return k.label;
+    }
+    return `Ratio ${(1 / ratio).toFixed(2)}×`;
+  }
+
+  function pluckMonochord() {
+    const m = state.monochord;
+    m.pluckLeft = 1.0;
+    m.pluckRight = 0.72;
+    state.player.pluckTimer = 0.65;
+    state.pulses.push({
+      x: state.player.x,
+      y: state.player.y + 4,
+      r: 18 + (1 - m.bridgeRatio) * 16,
+      alpha: 0.78,
+    });
+  }
+
+  function updateMonochordBounds() {
+    const panelW = Math.min(680, state.width - 48);
+    const panelH = 88;
+    const x = (state.width - panelW) * 0.5;
+    const y = state.height - panelH - 18;
+    state.monochord.bounds = { x, y, w: panelW, h: panelH };
+  }
+
+  function drawMonochordPanel() {
+    if (currentScreen !== "game") return;
+    updateMonochordBounds();
+
+    const m = state.monochord;
+    const { x, y, w, h } = m.bounds;
+    const padX = 34;
+    const strX0 = x + padX;
+    const strX1 = x + w - padX;
+    const strLen = strX1 - strX0;
+    const strY = y + h * 0.52;
+    const bridgeX = strX0 + strLen * m.bridgeRatio;
+
+    ctx.save();
+
+    // Glassy dark-blue instrument housing
+    ctx.fillStyle = "rgba(5, 24, 46, 0.72)";
+    ctx.strokeStyle = "rgba(130, 224, 255, 0.36)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header readout: ratio & harmonic label
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "rgba(100, 228, 255, 0.9)";
+    ctx.textAlign = "left";
+    ctx.fillText("MONOCHORD BRIDGE  ·  DRAG OR Q / E", x + 18, y + 20);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#eefaff";
+    const interval = getMonochordIntervalLabel(m.bridgeRatio);
+    ctx.fillText(
+      `L=${m.bridgeRatio.toFixed(2)}  |  ${interval}`,
+      x + w - 18,
+      y + 20
+    );
+
+    // Measurement ticks along the string
+    const ticks = [
+      { r: 0, label: "0" },
+      { r: 0.25, label: "1/4" },
+      { r: 1 / 3, label: "1/3" },
+      { r: 0.5, label: "1/2" },
+      { r: 2 / 3, label: "2/3" },
+      { r: 0.75, label: "3/4" },
+      { r: 0.8, label: "4/5" },
+      { r: 1, label: "1" },
+    ];
+    ctx.font = "500 10px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const tk of ticks) {
+      const tx = strX0 + strLen * tk.r;
+      ctx.strokeStyle = "rgba(160, 228, 255, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tx, strY + 11);
+      ctx.lineTo(tx, strY + 19);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(210, 238, 252, 0.72)";
+      ctx.fillText(tk.label, tx, strY + 31);
+    }
+
+    // Subtle minor ruler ticks
+    for (let i = 1; i < 20; i++) {
+      const tx = strX0 + strLen * (i / 20);
+      ctx.strokeStyle = "rgba(140, 218, 250, 0.16)";
+      ctx.beginPath();
+      ctx.moveTo(tx, strY + 12);
+      ctx.lineTo(tx, strY + 16);
+      ctx.stroke();
+    }
+
+    // Helper to draw a vibrating standing-wave string segment
+    const drawSegment = (xStart, xEnd, amp, freqMult, color, width) => {
+      const segLen = xEnd - xStart;
+      const steps = 36;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const sx = xStart + segLen * t;
+        const env = Math.sin(t * Math.PI);
+        const dy = Math.sin(m.phase * freqMult) * amp * env;
+        if (i === 0) ctx.moveTo(sx, strY + dy);
+        else ctx.lineTo(sx, strY + dy);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.shadowColor = "#42e3ff";
+      ctx.shadowBlur = amp > 0.5 ? 12 : 4;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    };
+
+    // Active left segment (pitch scales inversely with length)
+    drawSegment(
+      strX0,
+      bridgeX,
+      m.pluckLeft * 12,
+      1 / Math.max(0.2, m.bridgeRatio),
+      "#94f3ff",
+      2.4
+    );
+
+    // Secondary right segment
+    drawSegment(
+      bridgeX,
+      strX1,
+      m.pluckRight * 7,
+      1 / Math.max(0.2, 1 - m.bridgeRatio),
+      "rgba(130, 210, 245, 0.72)",
+      1.6
+    );
+
+    // Fixed end bridges
+    ctx.fillStyle = "#e2f7ff";
+    ctx.fillRect(strX0 - 4, strY - 12, 6, 24);
+    ctx.fillRect(strX1 - 2, strY - 12, 6, 24);
+
+    // Movable triangular/diamond bridge
+    ctx.fillStyle = "#5ce1ff";
+    ctx.strokeStyle = "#f2fcff";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(bridgeX, strY - 14);
+    ctx.lineTo(bridgeX + 9, strY + 10);
+    ctx.lineTo(bridgeX - 9, strY + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------------------
@@ -1044,6 +1238,7 @@
     drawIcePlatforms();
     drawPlayerVehicle();
     drawSnow();
+    drawMonochordPanel();
   }
 
   // ---------------------------------------------------------------------------
@@ -1133,13 +1328,7 @@
     state.keys.add(event.code);
 
     if (event.code === "Space" && currentScreen === "game") {
-      state.player.pluckTimer = 0.65;
-      state.pulses.push({
-        x: state.player.x,
-        y: state.player.y + 4,
-        r: 18,
-        alpha: 0.78,
-      });
+      pluckMonochord();
     }
 
     if (event.key === "Escape" && currentScreen !== "menu") {
@@ -1149,6 +1338,39 @@
 
   window.addEventListener("keyup", (event) => {
     state.keys.delete(event.code);
+  });
+
+  // Pointer controls for dragging the movable monochord bridge
+  function setBridgeFromClientX(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const { x, w } = state.monochord.bounds;
+    const strX0 = x + 34;
+    const strLen = Math.max(1, w - 68);
+    const ratio = (px - strX0) / strLen;
+    state.monochord.bridgeRatio = Math.min(0.85, Math.max(0.15, ratio));
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (currentScreen !== "game") return;
+    const rect = canvas.getBoundingClientRect();
+    const px = event.clientX - rect.left;
+    const py = event.clientY - rect.top;
+    const { x, y, w, h } = state.monochord.bounds;
+    if (px >= x && px <= x + w && py >= y && py <= y + h) {
+      state.monochord.isDragging = true;
+      setBridgeFromClientX(event.clientX);
+      pluckMonochord();
+    }
+  });
+
+  window.addEventListener("pointermove", (event) => {
+    if (!state.monochord.isDragging) return;
+    setBridgeFromClientX(event.clientX);
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.monochord.isDragging = false;
   });
 
   // ---------------------------------------------------------------------------
