@@ -73,6 +73,7 @@
     sparks: [],
     screenShake: 0,
     channelEdges: { left: [], right: [] },
+    currentLevel: 1,
     keys: new Set(),
     player: {
       x: window.innerWidth * 0.5,
@@ -296,9 +297,14 @@
       const t = i / steps;
       const y = lerp(waterY, h + 10, t);
 
-      // Perspective widening from narrow distant channel to wider foreground fjord
-      const halfChannelWidth = lerp(w * 0.055, w * 0.33, Math.pow(t, 1.25));
-      const curve = Math.sin(t * Math.PI * 1.45) * (w * 0.045);
+      // Level 1 uses a wider, calmer tutorial channel
+      const isTutorial = state.currentLevel === 1;
+      const halfChannelWidth = isTutorial
+        ? lerp(w * 0.14, w * 0.43, Math.pow(t, 1.15))
+        : lerp(w * 0.055, w * 0.33, Math.pow(t, 1.25));
+      const curve = isTutorial
+        ? Math.sin(t * Math.PI) * (w * 0.015)
+        : Math.sin(t * Math.PI * 1.45) * (w * 0.045);
       const centerX = w * 0.5 + curve;
 
       left.push({
@@ -361,6 +367,10 @@
   }
 
   function buildIcebergs() {
+    if (state.currentLevel === 1) {
+      state.icebergs = [];
+      return;
+    }
     const waterY = state.height * CONFIG.waterLevelRatio;
     const waterH = state.height - waterY;
     const count = 4;
@@ -389,6 +399,10 @@
   }
 
   function buildCalvingBergs() {
+    if (state.currentLevel === 1) {
+      state.calvingBergs = [];
+      return;
+    }
     const waterY = state.height * CONFIG.waterLevelRatio;
     const waterH = state.height - waterY;
     // Two predictable alternating lanes that periodically calve and block the channel
@@ -1758,6 +1772,34 @@
     drawSnow();
     ctx.restore();
     drawMonochordPanel();
+
+    // Level 1 Tutorial guidance banner
+    if (currentScreen === "game" && state.currentLevel === 1) {
+      const m = state.monochord;
+      const text = m.isMatched
+        ? "TUTORIAL COMPLETE · RATIO 1:2 MATCHED — PRESS SPACE TO PLUCK"
+        : "LEVEL 1 TUTORIAL · ALIGN BRIDGE TO 1:2 (0.500) USING DRAG OR Q / E";
+      const boxW = Math.min(540, state.width - 48);
+      const boxX = (state.width - boxW) * 0.5;
+      const boxY = 74;
+
+      ctx.save();
+      ctx.fillStyle = m.isMatched
+        ? "rgba(14, 78, 112, 0.78)"
+        : "rgba(5, 24, 46, 0.68)";
+      ctx.strokeStyle = m.isMatched ? "#7ef2ff" : "rgba(142, 230, 255, 0.35)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, 30, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = m.isMatched ? "#e8fcff" : "#b8ecff";
+      ctx.textAlign = "center";
+      ctx.fillText(text, state.width * 0.5, boxY + 19);
+      ctx.restore();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1818,6 +1860,7 @@
   }
 
   function startLevel(levelNumber, levelName) {
+    state.currentLevel = levelNumber;
     const label = `${String(levelNumber).padStart(2, "0")} · ${levelName}`;
     hudLevelName.textContent = label;
     const target = LEVEL_TARGETS[levelNumber] || LEVEL_TARGETS[1];
@@ -1826,6 +1869,10 @@
     state.monochord.targetName = target.name;
     state.monochord.bridgeRatio = target.ratio === 0.5 ? 0.3 : 0.45;
     state.monochord.isMatched = false;
+    buildChannelBanks();
+    buildIcePlatforms();
+    buildIcebergs();
+    buildCalvingBergs();
     updateRatioHud();
     resetPlayerPosition();
     showScreen("game");
