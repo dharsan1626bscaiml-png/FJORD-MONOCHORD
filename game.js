@@ -80,7 +80,10 @@
       pulseWave: 0,
       pluckTimer: 0,
       hitFlash: 0,
-      battery: 100,
+      batteryA: 100,
+      batteryB: 100,
+      dashTimer: 0,
+      dashWarnTimer: 0,
     },
     pulses: [],
     wake: [],
@@ -385,10 +388,6 @@
 
   function updatePlayer(dt) {
     const p = state.player;
-    const accel = 560;
-    const maxSpeed = 280;
-    const damping = Math.exp(-4.5 * dt);
-
     let inputX = 0;
     let inputY = 0;
     if (currentScreen === "game") {
@@ -405,8 +404,36 @@
       inputY *= inv;
     }
 
-    p.vx += inputX * accel * dt;
-    p.vy += inputY * accel * dt;
+    const accel = 560;
+    const isMoving = inputX !== 0 || inputY !== 0;
+    const dashRequested =
+      currentScreen === "game" &&
+      (state.keys.has("KeyF") ||
+        (isMoving && (state.keys.has("ShiftLeft") || state.keys.has("ShiftRight"))));
+    const dashCostA = 28 * dt;
+    const dashCostB = 22 * dt;
+    const canDash = p.batteryA >= 8 && p.batteryB >= 8;
+    const isDashing = dashRequested && isMoving && canDash;
+
+    if (dashRequested && isMoving && !canDash) {
+      p.dashWarnTimer = 0.65;
+    }
+    p.dashWarnTimer = Math.max(0, p.dashWarnTimer - dt);
+
+    const maxSpeed = isDashing ? 480 : 280;
+    const activeAccel = isDashing ? 1150 : accel;
+    const damping = Math.exp(-4.5 * dt);
+
+    if (isDashing) {
+      p.batteryA = Math.max(0, p.batteryA - dashCostA);
+      p.batteryB = Math.max(0, p.batteryB - dashCostB);
+      p.dashTimer = 0.12;
+    } else {
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+    }
+
+    p.vx += inputX * activeAccel * dt;
+    p.vy += inputY * activeAccel * dt;
 
     // Apply smooth water damping when no input on that axis
     if (inputX === 0) p.vx *= damping;
@@ -534,9 +561,13 @@
     m.pluckLeft = Math.max(0, m.pluckLeft - dt * 1.15);
     m.pluckRight = Math.max(0, m.pluckRight - dt * 1.35);
 
-    // Gentle battery recharge (faster when ratio is matched)
-    const rechargeRate = m.isMatched ? 8 : 3.2;
-    state.player.battery = Math.min(100, state.player.battery + rechargeRate * dt);
+    // Gentle independent recharge for both batteries (faster when ratio matched)
+    const rechargeRateA = state.monochord.isMatched ? 10 : 5.5;
+    const rechargeRateB = state.monochord.isMatched ? 8.5 : 4.2;
+    if (state.player.dashTimer <= 0) {
+      state.player.batteryA = Math.min(100, state.player.batteryA + rechargeRateA * dt);
+      state.player.batteryB = Math.min(100, state.player.batteryB + rechargeRateB * dt);
+    }
     updateBatteryHud();
 
     // Exact string division check against required target ratio
@@ -598,17 +629,36 @@
   }
 
   function updateBatteryHud() {
-    if (!hudBatteryFill || !hudBatteryText) return;
-    const pct = Math.round(state.player.battery);
-    hudBatteryFill.style.width = `${pct}%`;
-    hudBatteryFill.classList.toggle("is-low", pct < 25);
-    hudBatteryText.textContent = `${pct}%`;
+    if (!hudBatteryFillA || !hudBatteryTextA || !hudBatteryFillB || !hudBatteryTextB) {
+      return;
+    }
+    const pctA = Math.round(state.player.batteryA);
+    const pctB = Math.round(state.player.batteryB);
+    hudBatteryFillA.style.width = `${pctA}%`;
+    hudBatteryFillA.classList.toggle("is-low", pctA < 25);
+    hudBatteryTextA.textContent = `${pctA}%`;
+
+    hudBatteryFillB.style.width = `${pctB}%`;
+    hudBatteryFillB.classList.toggle("is-low", pctB < 25);
+    hudBatteryTextB.textContent = `${pctB}%`;
+
+    if (hudBatteryWarn) {
+      const showWarn = pctA < 25 || pctB < 25 || state.player.dashWarnTimer > 0;
+      hudBatteryWarn.hidden = !showWarn;
+      hudBatteryWarn.textContent =
+        state.player.dashWarnTimer > 0 || pctA < 8 || pctB < 8
+          ? "NO DASH ENERGY"
+          : "LOW ENERGY";
+    }
   }
 
   function pluckMonochord() {
     const m = state.monochord;
-    if (state.player.battery >= 6) {
-      state.player.battery = Math.max(0, state.player.battery - 6);
+    if (state.player.batteryA >= 4) {
+      state.player.batteryA = Math.max(0, state.player.batteryA - 4);
+    }
+    if (state.player.batteryB >= 4) {
+      state.player.batteryB = Math.max(0, state.player.batteryB - 4);
     }
     m.pluckLeft = 1.0;
     m.pluckRight = 0.72;
@@ -1361,8 +1411,11 @@
   const hudCurrentRatio = document.getElementById("hudCurrentRatio");
   const hudTargetRatio = document.getElementById("hudTargetRatio");
   const hudMatchStatus = document.getElementById("hudMatchStatus");
-  const hudBatteryFill = document.getElementById("hudBatteryFill");
-  const hudBatteryText = document.getElementById("hudBatteryText");
+  const hudBatteryFillA = document.getElementById("hudBatteryFillA");
+  const hudBatteryTextA = document.getElementById("hudBatteryTextA");
+  const hudBatteryFillB = document.getElementById("hudBatteryFillB");
+  const hudBatteryTextB = document.getElementById("hudBatteryTextB");
+  const hudBatteryWarn = document.getElementById("hudBatteryWarn");
   const hudControlsHint = document.getElementById("hudControlsHint");
 
   let currentScreen = "menu";

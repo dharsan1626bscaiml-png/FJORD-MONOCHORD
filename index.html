@@ -75,12 +75,23 @@
           <span class="hud-label">LEVEL</span>
           <span id="hudLevelName" class="hud-value">01 · Glacial Whisper</span>
         </div>
-        <div class="hud-badge hud-battery-badge" aria-label="Resonator battery">
-          <span class="hud-label">BATTERY</span>
-          <div class="battery-shell" aria-hidden="true">
-            <div id="hudBatteryFill" class="battery-fill" style="width: 100%;"></div>
+        <div class="hud-badge hud-battery-badge" aria-label="Dual resonator batteries">
+          <div class="dual-battery-item">
+            <span class="hud-label">A</span>
+            <div class="battery-shell" aria-hidden="true">
+              <div id="hudBatteryFillA" class="battery-fill" style="width: 100%;"></div>
+            </div>
+            <span id="hudBatteryTextA" class="hud-value hud-mono">100%</span>
           </div>
-          <span id="hudBatteryText" class="hud-value hud-mono">100%</span>
+          <div class="hud-ratio-divider" aria-hidden="true"></div>
+          <div class="dual-battery-item">
+            <span class="hud-label">B</span>
+            <div class="battery-shell" aria-hidden="true">
+              <div id="hudBatteryFillB" class="battery-fill" style="width: 100%;"></div>
+            </div>
+            <span id="hudBatteryTextB" class="hud-value hud-mono">100%</span>
+          </div>
+          <span id="hudBatteryWarn" class="battery-warn" hidden>LOW ENERGY</span>
         </div>
       </div>
 

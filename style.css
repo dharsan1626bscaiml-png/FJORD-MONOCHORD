@@ -301,7 +301,30 @@ kbd {
 }
 
 .hud-battery-badge {
-  gap: 8px;
+  gap: 10px;
+}
+
+.dual-battery-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.battery-warn {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #031528;
+  background: #ffd166;
+  box-shadow: 0 0 12px rgba(255, 209, 102, 0.55);
+  animation: warnPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes warnPulse {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
 }
 
 .battery-shell {
