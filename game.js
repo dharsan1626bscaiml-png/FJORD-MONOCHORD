@@ -80,6 +80,7 @@
       pulseWave: 0,
       pluckTimer: 0,
       hitFlash: 0,
+      battery: 100,
     },
     pulses: [],
     wake: [],
@@ -533,6 +534,11 @@
     m.pluckLeft = Math.max(0, m.pluckLeft - dt * 1.15);
     m.pluckRight = Math.max(0, m.pluckRight - dt * 1.35);
 
+    // Gentle battery recharge (faster when ratio is matched)
+    const rechargeRate = m.isMatched ? 8 : 3.2;
+    state.player.battery = Math.min(100, state.player.battery + rechargeRate * dt);
+    updateBatteryHud();
+
     // Exact string division check against required target ratio
     const wasMatched = m.isMatched;
     m.isMatched = Math.abs(m.bridgeRatio - m.targetRatio) <= m.matchTolerance;
@@ -591,8 +597,19 @@
     return `Ratio ${(1 / ratio).toFixed(2)}×`;
   }
 
+  function updateBatteryHud() {
+    if (!hudBatteryFill || !hudBatteryText) return;
+    const pct = Math.round(state.player.battery);
+    hudBatteryFill.style.width = `${pct}%`;
+    hudBatteryFill.classList.toggle("is-low", pct < 25);
+    hudBatteryText.textContent = `${pct}%`;
+  }
+
   function pluckMonochord() {
     const m = state.monochord;
+    if (state.player.battery >= 6) {
+      state.player.battery = Math.max(0, state.player.battery - 6);
+    }
     m.pluckLeft = 1.0;
     m.pluckRight = 0.72;
     state.player.pluckTimer = 0.65;
@@ -1344,6 +1361,9 @@
   const hudCurrentRatio = document.getElementById("hudCurrentRatio");
   const hudTargetRatio = document.getElementById("hudTargetRatio");
   const hudMatchStatus = document.getElementById("hudMatchStatus");
+  const hudBatteryFill = document.getElementById("hudBatteryFill");
+  const hudBatteryText = document.getElementById("hudBatteryText");
+  const hudControlsHint = document.getElementById("hudControlsHint");
 
   let currentScreen = "menu";
 
@@ -1358,6 +1378,10 @@
     const inGame = name === "game";
     gameHud.classList.toggle("is-active", inGame);
     gameHud.setAttribute("aria-hidden", String(!inGame));
+    if (hudControlsHint) {
+      hudControlsHint.classList.toggle("is-active", inGame);
+      hudControlsHint.setAttribute("aria-hidden", String(!inGame));
+    }
   }
 
   function startLevel(levelNumber, levelName) {

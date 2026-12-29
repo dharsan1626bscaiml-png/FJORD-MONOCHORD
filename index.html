@@ -70,19 +70,28 @@
 
     <!-- In-Game Minimal HUD -->
     <header id="gameHud" class="game-hud" aria-hidden="true">
-      <div class="hud-badge">
-        <span class="hud-label">LEVEL</span>
-        <span id="hudLevelName" class="hud-value">01 · Glacial Whisper</span>
+      <div class="hud-left-group">
+        <div class="hud-badge">
+          <span class="hud-label">LEVEL</span>
+          <span id="hudLevelName" class="hud-value">01 · Glacial Whisper</span>
+        </div>
+        <div class="hud-badge hud-battery-badge" aria-label="Resonator battery">
+          <span class="hud-label">BATTERY</span>
+          <div class="battery-shell" aria-hidden="true">
+            <div id="hudBatteryFill" class="battery-fill" style="width: 100%;"></div>
+          </div>
+          <span id="hudBatteryText" class="hud-value hud-mono">100%</span>
+        </div>
       </div>
 
       <div id="hudRatioPanel" class="hud-ratio-panel">
         <div class="hud-ratio-item">
-          <span class="hud-label">CURRENT RATIO</span>
+          <span class="hud-label">CURRENT</span>
           <span id="hudCurrentRatio" class="hud-value hud-mono">1:2 (0.500)</span>
         </div>
         <div class="hud-ratio-divider" aria-hidden="true"></div>
         <div class="hud-ratio-item">
-          <span class="hud-label">TARGET RATIO</span>
+          <span class="hud-label">TARGET</span>
           <span id="hudTargetRatio" class="hud-value hud-mono">1:2 (0.500)</span>
         </div>
         <span id="hudMatchStatus" class="hud-status">ADJUST</span>
@@ -90,6 +99,14 @@
 
       <button id="btnMenuFromGame" class="btn btn-hud" type="button">MENU</button>
     </header>
+
+    <footer id="hudControlsHint" class="hud-controls-hint" aria-hidden="true">
+      <span><kbd>WASD</kbd> / <kbd>←↑↓→</kbd> Move</span>
+      <span><kbd>Q</kbd> <kbd>E</kbd> or Drag Bridge</span>
+      <span><kbd>Shift</kbd> Fine</span>
+      <span><kbd>Space</kbd> Pluck</span>
+      <span><kbd>Esc</kbd> Menu</span>
+    </footer>
   </main>
 
   <script src="game.js"></script>
