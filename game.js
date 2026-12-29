@@ -539,8 +539,16 @@
     state.player.tilt = 0;
     state.player.pluckTimer = 0;
     state.player.hitFlash = 0;
+    state.player.batteryA = 100;
+    state.player.batteryB = 100;
+    state.player.dashTimer = 0;
+    state.player.dashCooldown = 0;
+    state.player.dashWarnTimer = 0;
+    state.player.afterimages = [];
     state.pulses = [];
     state.wake = [];
+    state.sparks = [];
+    state.screenShake = 0;
   }
 
   function updatePlayer(dt) {
@@ -905,6 +913,17 @@
     if (state.player.dashTimer <= 0) {
       state.player.batteryA = Math.min(100, state.player.batteryA + rechargeRateA * dt);
       state.player.batteryB = Math.min(100, state.player.batteryB + rechargeRateB * dt);
+    }
+
+    // Lose state when both dual batteries are completely depleted
+    if (
+      currentScreen === "game" &&
+      !state.levelComplete &&
+      state.player.batteryA <= 0 &&
+      state.player.batteryB <= 0
+    ) {
+      state.levelFailed = true;
+      showScreen("gameover");
     }
     updateBatteryHud();
 
@@ -2165,7 +2184,9 @@
     );
     state.lastTimestamp = timestamp;
 
-    update(dt);
+    if (currentScreen !== "pause") {
+      update(dt);
+    }
     render();
 
     requestAnimationFrame(loop);
@@ -2179,6 +2200,8 @@
     levels: document.getElementById("levelsScreen"),
     instructions: document.getElementById("instructionsScreen"),
     victory: document.getElementById("victoryScreen"),
+    pause: document.getElementById("pauseScreen"),
+    gameover: document.getElementById("gameOverScreen"),
   };
   const victoryTitle = document.getElementById("victoryTitle");
   const victorySubtitle = document.getElementById("victorySubtitle");
@@ -2255,9 +2278,48 @@
     showScreen("instructions");
   });
 
+  function restartCurrentLevel() {
+    const names = {
+      1: "Glacial Whisper",
+      2: "Cyan Passage",
+      3: "Frost Spire",
+      4: "Midnight Chasm",
+    };
+    startLevel(state.currentLevel, names[state.currentLevel] || "Glacial Whisper");
+  }
+
   document.getElementById("btnMenuFromGame").addEventListener("click", () => {
     showScreen("menu");
   });
+
+  const btnPause = document.getElementById("btnPause");
+  if (btnPause) {
+    btnPause.addEventListener("click", () => showScreen("pause"));
+  }
+  const btnResume = document.getElementById("btnResume");
+  if (btnResume) {
+    btnResume.addEventListener("click", () => showScreen("game"));
+  }
+  const btnPauseRestart = document.getElementById("btnPauseRestart");
+  if (btnPauseRestart) {
+    btnPauseRestart.addEventListener("click", restartCurrentLevel);
+  }
+  const btnPauseMenu = document.getElementById("btnPauseMenu");
+  if (btnPauseMenu) {
+    btnPauseMenu.addEventListener("click", () => showScreen("menu"));
+  }
+  const btnRetry = document.getElementById("btnRetry");
+  if (btnRetry) {
+    btnRetry.addEventListener("click", restartCurrentLevel);
+  }
+  const btnGameOverMenu = document.getElementById("btnGameOverMenu");
+  if (btnGameOverMenu) {
+    btnGameOverMenu.addEventListener("click", () => showScreen("menu"));
+  }
+  const btnVictoryRestart = document.getElementById("btnVictoryRestart");
+  if (btnVictoryRestart) {
+    btnVictoryRestart.addEventListener("click", restartCurrentLevel);
+  }
 
   if (btnNextLevel) {
     btnNextLevel.addEventListener("click", () => {
@@ -2310,6 +2372,10 @@
           state.monochord.bridgeRatio + 0.005
         );
       }
+    }
+
+    if (event.code === "KeyP" && (currentScreen === "game" || currentScreen === "pause")) {
+      showScreen(currentScreen === "game" ? "pause" : "game");
     }
 
     if (event.key === "Escape" && currentScreen !== "menu") {

@@ -76,7 +76,35 @@
         <p id="victorySubtitle" class="victory-subtitle">All target string ratios matched with precision. Level 02 · Cyan Passage is now unlocked.</p>
         <div class="victory-actions">
           <button id="btnNextLevel" class="btn btn-primary" type="button">NEXT LEVEL</button>
+          <button id="btnVictoryRestart" class="btn btn-secondary" type="button">REPLAY LEVEL</button>
           <button id="btnVictoryMenu" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Screen Overlay -->
+    <section id="pauseScreen" class="overlay-screen" aria-label="Game Paused" aria-hidden="true">
+      <div class="glass-card victory-card">
+        <p class="menu-eyebrow">RESONANCE SUSPENDED</p>
+        <h2 class="panel-title">PAUSED</h2>
+        <p class="victory-subtitle">Press P or click Resume to continue navigating the fjord.</p>
+        <div class="victory-actions">
+          <button id="btnResume" class="btn btn-primary" type="button">RESUME</button>
+          <button id="btnPauseRestart" class="btn btn-secondary" type="button">RESTART LEVEL</button>
+          <button id="btnPauseMenu" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lose / Game Over Screen Overlay -->
+    <section id="gameOverScreen" class="overlay-screen" aria-label="Level Failed" aria-hidden="true">
+      <div class="glass-card victory-card">
+        <p class="menu-eyebrow">ENERGY DEPLETED</p>
+        <h2 class="panel-title">LEVEL FAILED</h2>
+        <p class="victory-subtitle">Both resonator batteries drained before all target ratios were aligned.</p>
+        <div class="victory-actions">
+          <button id="btnRetry" class="btn btn-primary" type="button">RETRY LEVEL</button>
+          <button id="btnGameOverMenu" class="btn btn-secondary" type="button">MAIN MENU</button>
         </div>
       </div>
     </section>
@@ -121,7 +149,10 @@
         <span id="hudMatchStatus" class="hud-status">ADJUST</span>
       </div>
 
-      <button id="btnMenuFromGame" class="btn btn-hud" type="button">MENU</button>
+      <div class="hud-left-group">
+        <button id="btnPause" class="btn btn-hud" type="button">PAUSE</button>
+        <button id="btnMenuFromGame" class="btn btn-hud" type="button">MENU</button>
+      </div>
     </header>
 
     <footer id="hudControlsHint" class="hud-controls-hint" aria-hidden="true">
