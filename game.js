@@ -381,7 +381,7 @@
     }
     const waterY = state.height * CONFIG.waterLevelRatio;
     const waterH = state.height - waterY;
-    const count = 4;
+    const count = state.currentLevel === 2 ? 6 : 4;
 
     state.icebergs = Array.from({ length: count }, (_, i) => {
       const depth = (i + 0.45) / (count + 0.4);
@@ -413,14 +413,15 @@
     }
     const waterY = state.height * CONFIG.waterLevelRatio;
     const waterH = state.height - waterY;
+    const period = state.currentLevel === 2 ? 8.0 : 10.0;
     // Two predictable alternating lanes that periodically calve and block the channel
     state.calvingBergs = [
       {
         y: waterY + waterH * 0.34,
         side: "left",
-        period: 10,
+        period,
         offset: 0,
-        warnDur: 2.0,
+        warnDur: 1.8,
         activeDur: 3.4,
         width: 96,
         height: 44,
@@ -432,9 +433,9 @@
       {
         y: waterY + waterH * 0.56,
         side: "right",
-        period: 10,
-        offset: 5.0,
-        warnDur: 2.0,
+        period,
+        offset: period * 0.5,
+        warnDur: 1.8,
         activeDur: 3.4,
         width: 112,
         height: 50,
@@ -631,6 +632,28 @@
 
         // Nudge the drifting floe gently
         floe.driftDir = dx > 0 ? -1 : 1;
+      }
+    }
+
+    // Level 2 central split-lane divider island collision
+    if (state.currentLevel === 2) {
+      const waterY = state.height * CONFIG.waterLevelRatio;
+      const waterH = state.height - waterY;
+      const islandX = state.width * 0.5;
+      const islandY = waterY + waterH * 0.44;
+      const rx = 28 + p.radius * 0.9;
+      const ry = waterH * 0.2 + p.radius * 0.6;
+      const dx = p.x - islandX;
+      const dy = p.y - islandY;
+      const nx = dx / rx;
+      const ny = dy / ry;
+      const distSq = nx * nx + ny * ny;
+      if (distSq < 1 && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        p.x += (nx / dist) * (1 - dist) * rx;
+        p.y += (ny / dist) * (1 - dist) * ry;
+        p.vx += (nx / dist) * 90;
+        p.hitFlash = Math.max(p.hitFlash, 0.5);
       }
     }
 
@@ -880,7 +903,10 @@
       { ratio: 2 / 3, label: "2:3", name: "Fifth" },
       { ratio: 0.75, label: "3:4", name: "Fourth" },
     ],
-    2: [{ ratio: 2 / 3, label: "2:3", name: "Fifth" }],
+    2: [
+      { ratio: 2 / 3, label: "2:3", name: "Fifth" },
+      { ratio: 0.75, label: "3:4", name: "Fourth" },
+    ],
     3: [{ ratio: 0.75, label: "3:4", name: "Fourth" }],
     4: [{ ratio: 0.8, label: "4:5", name: "Major Third" }],
   };
@@ -1123,16 +1149,33 @@
       1.6
     );
 
-    // Target ratio marker on the string scale
-    const targetX = strX0 + strLen * m.targetRatio;
-    ctx.strokeStyle = m.isMatched ? "#94f7ff" : "rgba(92, 225, 255, 0.75)";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.moveTo(targetX, strY - 18);
-    ctx.lineTo(targetX, strY + 14);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Target ratio marker(s) on the string scale
+    if (state.currentLevel === 2) {
+      // Show both simultaneous target markers for Level 2
+      for (let i = 0; i < m.targetSequence.length; i++) {
+        const tItem = m.targetSequence[i];
+        const tx = strX0 + strLen * tItem.ratio;
+        const solved = i < m.sequenceIndex;
+        ctx.strokeStyle = solved ? "#84f2ff" : "rgba(255, 209, 102, 0.85)";
+        ctx.lineWidth = solved ? 2.4 : 2;
+        ctx.setLineDash(solved ? [] : [4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(tx, strY - 18);
+        ctx.lineTo(tx, strY + 14);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else {
+      const targetX = strX0 + strLen * m.targetRatio;
+      ctx.strokeStyle = m.isMatched ? "#94f7ff" : "rgba(92, 225, 255, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(targetX, strY - 18);
+      ctx.lineTo(targetX, strY + 14);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Fixed end bridges
     ctx.fillStyle = "#e2f7ff";
@@ -1852,6 +1895,38 @@
     }
   }
 
+  function drawSplitLaneIsland() {
+    if (state.currentLevel !== 2) return;
+    const waterY = state.height * CONFIG.waterLevelRatio;
+    const waterH = state.height - waterY;
+    const cx = state.width * 0.5;
+    const cy = waterY + waterH * 0.44;
+    const rx = 28;
+    const ry = waterH * 0.2;
+
+    ctx.save();
+    // Icy waterline ring
+    ctx.strokeStyle = "rgba(128, 228, 255, 0.5)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 6, rx + 8, ry + 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Central frozen ridge splitting the channel into left and right narrow lanes
+    const grad = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
+    grad.addColorStop(0, "#eaf9ff");
+    grad.addColorStop(0.45, "#74d4f2");
+    grad.addColorStop(1, "#104c75");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#b8f0ff";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.screenShake > 0) {
@@ -1870,6 +1945,7 @@
     drawMist();
     drawWaterAndChannel();
     drawChannelBanks();
+    drawSplitLaneIsland();
     drawIcePlatforms();
     drawIcebergs();
     drawCalvingBergs();
