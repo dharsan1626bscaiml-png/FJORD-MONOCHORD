@@ -107,6 +107,9 @@
       pluckRight: 0,
       phase: 0,
       bounds: { x: 0, y: 0, w: 0, h: 0 },
+      struggleTimer: 0,
+      hasMoved: false,
+      hasPluckedMatched: false,
     },
   };
 
@@ -797,9 +800,19 @@
     // Exact string division check against required target ratio
     const wasMatched = m.isMatched;
     m.isMatched = Math.abs(m.bridgeRatio - m.targetRatio) <= m.matchTolerance;
-    if (m.isMatched && !wasMatched && currentScreen === "game") {
-      // Resonant celebratory pluck when locking onto the target ratio
-      pluckMonochord();
+    if (m.isMatched) {
+      m.struggleTimer = 0;
+      if (!wasMatched && currentScreen === "game") {
+        // Resonant celebratory pluck when locking onto the target ratio
+        pluckMonochord();
+      }
+    } else if (currentScreen === "game") {
+      m.struggleTimer += dt;
+    }
+
+    // Track tutorial step completion (movement)
+    if (currentScreen === "game" && Math.hypot(state.player.vx, state.player.vy) > 40) {
+      m.hasMoved = true;
     }
     updateRatioHud();
   }
@@ -886,6 +899,7 @@
     }
     m.pluckLeft = 1.0;
     m.pluckRight = 0.72;
+    if (m.isMatched) m.hasPluckedMatched = true;
     state.player.pluckTimer = 0.65;
     state.pulses.push({
       x: state.player.x,
@@ -1773,32 +1787,58 @@
     ctx.restore();
     drawMonochordPanel();
 
-    // Level 1 Tutorial guidance banner
-    if (currentScreen === "game" && state.currentLevel === 1) {
+    // Step-by-step tutorial & adaptive struggle hint banner
+    if (currentScreen === "game") {
       const m = state.monochord;
-      const text = m.isMatched
-        ? "TUTORIAL COMPLETE · RATIO 1:2 MATCHED — PRESS SPACE TO PLUCK"
-        : "LEVEL 1 TUTORIAL · ALIGN BRIDGE TO 1:2 (0.500) USING DRAG OR Q / E";
-      const boxW = Math.min(540, state.width - 48);
-      const boxX = (state.width - boxW) * 0.5;
-      const boxY = 74;
+      let text = "";
+      let isHighlight = false;
 
-      ctx.save();
-      ctx.fillStyle = m.isMatched
-        ? "rgba(14, 78, 112, 0.78)"
-        : "rgba(5, 24, 46, 0.68)";
-      ctx.strokeStyle = m.isMatched ? "#7ef2ff" : "rgba(142, 230, 255, 0.35)";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, 30, 999);
-      ctx.fill();
-      ctx.stroke();
+      if (state.currentLevel === 1) {
+        if (!m.hasMoved) {
+          text = "STEP 1 / 3 · MOVE: Use WASD or Arrow keys to steer your glacier-floe vehicle";
+        } else if (!m.isMatched) {
+          const diff = m.targetRatio - m.bridgeRatio;
+          if (m.struggleTimer > 5) {
+            const dir = diff > 0 ? "RIGHT (E) →" : "← LEFT (Q)";
+            text = `HINT: Slide bridge ${dir} by ${Math.abs(diff).toFixed(3)} · Hold Shift for fine control`;
+          } else {
+            text = `STEP 2 / 3 · ALIGN: Move bridge (Drag or Q/E) to reach ${m.targetLabel} (${m.targetRatio.toFixed(3)})`;
+          }
+        } else if (!m.hasPluckedMatched) {
+          text = `STEP 3 / 3 · MATCHED ${m.targetLabel}! Press SPACE to pluck the monochord`;
+          isHighlight = true;
+        } else {
+          text = `✓ TUTORIAL COMPLETE · Exact ratio ${m.targetLabel} mastered! Try Level 2 in MENU`;
+          isHighlight = true;
+        }
+      } else if (!m.isMatched && m.struggleTimer > 6) {
+        const diff = m.targetRatio - m.bridgeRatio;
+        const dir = diff > 0 ? "RIGHT (E) →" : "← LEFT (Q)";
+        text = `HINT: Target ${m.targetLabel} (${m.targetRatio.toFixed(3)}) · Move bridge ${dir} · Shift + Q/E for precision`;
+      }
 
-      ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillStyle = m.isMatched ? "#e8fcff" : "#b8ecff";
-      ctx.textAlign = "center";
-      ctx.fillText(text, state.width * 0.5, boxY + 19);
-      ctx.restore();
+      if (text) {
+        const boxW = Math.min(620, state.width - 48);
+        const boxX = (state.width - boxW) * 0.5;
+        const boxY = 74;
+
+        ctx.save();
+        ctx.fillStyle = isHighlight
+          ? "rgba(14, 78, 112, 0.8)"
+          : "rgba(5, 24, 46, 0.72)";
+        ctx.strokeStyle = isHighlight ? "#7ef2ff" : "rgba(142, 230, 255, 0.38)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, 30, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = isHighlight ? "#e8fcff" : "#b8ecff";
+        ctx.textAlign = "center";
+        ctx.fillText(text, state.width * 0.5, boxY + 19);
+        ctx.restore();
+      }
     }
   }
 
@@ -1869,6 +1909,9 @@
     state.monochord.targetName = target.name;
     state.monochord.bridgeRatio = target.ratio === 0.5 ? 0.3 : 0.45;
     state.monochord.isMatched = false;
+    state.monochord.struggleTimer = 0;
+    state.monochord.hasMoved = false;
+    state.monochord.hasPluckedMatched = false;
     buildChannelBanks();
     buildIcePlatforms();
     buildIcebergs();
